@@ -3,9 +3,10 @@ use super::metadata;
 use super::scanner::{scan_directory, BookFile, ScanIssue};
 use super::RootKind;
 use crate::config::AppConfig;
+use crate::device::progress::{self, ProgressState, ReadingProgress};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -45,7 +46,7 @@ pub struct CatalogItem {
     pub size_bytes: u64,
     pub copies: Vec<BookCopy>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub progress: Option<serde_json::Value>,
+    pub progress: Option<ReadingProgress>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_url: Option<String>,
 }
@@ -59,6 +60,8 @@ pub struct BookCopy {
     pub size_bytes: u64,
     pub modified_unix: u64,
     pub content_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReadingProgress>,
 }
 
 #[derive(Debug)]
@@ -280,8 +283,21 @@ fn describe_entry(
             size_bytes: file.size_bytes,
             modified_unix,
             content_id,
+            progress: source_progress(source, file),
         },
     })
+}
+
+fn source_progress(source: &BookSource, file: &BookFile) -> Option<ReadingProgress> {
+    if source.kind != SourceKind::Vivlio {
+        return None;
+    }
+    let mount = source.scan_root.parent()?;
+    let koreader_root = mount.join("applications/koreader");
+    let relative_path = Path::new("Livres").join(&file.relative_path);
+    progress::read(&koreader_root, &relative_path)
+        .ok()
+        .flatten()
 }
 
 fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
@@ -321,6 +337,18 @@ fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
             let mut formats = BTreeSet::new();
             let mut size_bytes = 0;
             let mut titles: HashMap<String, BTreeSet<String>> = HashMap::new();
+            let mut progress_by_content: HashMap<String, ReadingProgress> = HashMap::new();
+            for entry in &group {
+                if let Some(progress) = &entry.copy.progress {
+                    match progress_by_content.get(&entry.copy.content_id) {
+                        Some(current) if !prefer_progress(current, progress) => {}
+                        _ => {
+                            progress_by_content
+                                .insert(entry.copy.content_id.clone(), progress.clone());
+                        }
+                    }
+                }
+            }
             let mut copies = Vec::with_capacity(group.len());
             for entry in group {
                 formats.insert(entry.format);
@@ -329,7 +357,9 @@ fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
                     .entry(entry.copy_title_key)
                     .or_default()
                     .insert(entry.copy.content_id.clone());
-                copies.push(entry.copy);
+                let mut copy = entry.copy;
+                copy.progress = progress_by_content.get(&copy.content_id).cloned();
+                copies.push(copy);
             }
             copies.sort_by(|left, right| {
                 left.source_name
@@ -348,14 +378,80 @@ fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
                 content_kind,
                 conflict: titles.values().any(|contents| contents.len() > 1),
                 size_bytes,
+                progress: aggregate_progress(&copies),
                 copies,
-                progress: None,
                 cover_url: None,
             }
         })
         .collect();
     items.sort_by(|left, right| left.title.to_lowercase().cmp(&right.title.to_lowercase()));
     items
+}
+
+fn prefer_progress(current: &ReadingProgress, candidate: &ReadingProgress) -> bool {
+    if current.state == ProgressState::Unknown && candidate.state != ProgressState::Unknown {
+        return true;
+    }
+    candidate.last_read_unix.unwrap_or_default() > current.last_read_unix.unwrap_or_default()
+}
+
+fn aggregate_progress(copies: &[BookCopy]) -> Option<ReadingProgress> {
+    let mut content_ids = HashSet::new();
+    let mut progress_by_content = HashMap::new();
+    for copy in copies {
+        content_ids.insert(copy.content_id.as_str());
+        if let Some(progress) = &copy.progress {
+            match progress_by_content.get(&copy.content_id) {
+                Some(current) if !prefer_progress(current, progress) => {}
+                _ => {
+                    progress_by_content.insert(copy.content_id.clone(), progress.clone());
+                }
+            }
+        }
+    }
+    if progress_by_content.is_empty() {
+        return None;
+    }
+    let last_read_unix = progress_by_content
+        .values()
+        .filter_map(|progress| progress.last_read_unix)
+        .max();
+    if progress_by_content.len() != content_ids.len()
+        || progress_by_content
+            .values()
+            .any(|progress| progress.state == ProgressState::Unknown)
+    {
+        return Some(ReadingProgress {
+            state: ProgressState::Unknown,
+            percent: None,
+            last_read_unix,
+        });
+    }
+
+    let progresses: Vec<_> = progress_by_content.values().collect();
+    let state = if progresses
+        .iter()
+        .all(|progress| progress.state == ProgressState::Finished)
+    {
+        ProgressState::Finished
+    } else if progresses
+        .iter()
+        .all(|progress| progress.state == ProgressState::Unread)
+    {
+        ProgressState::Unread
+    } else {
+        ProgressState::Reading
+    };
+    let percent = progresses
+        .iter()
+        .filter_map(|progress| progress.percent)
+        .sum::<f64>()
+        / progresses.len() as f64;
+    Some(ReadingProgress {
+        state,
+        percent: Some(percent),
+        last_read_unix,
+    })
 }
 
 fn find_group(parents: &mut HashMap<String, String>, group: &str) -> String {
@@ -529,6 +625,53 @@ mod tests {
         assert!(url.contains("source_id=source-"));
         assert!(url.contains("path=%C3%A9t%C3%A9%2FBook.epub"));
         assert!(!url.contains(&root_path.to_string_lossy().to_string()));
+    }
+
+    #[test]
+    fn copies_vivlio_progress_to_identical_local_copy() {
+        use crate::device::progress::ProgressState;
+
+        let temp = TempDir::new();
+        let local = temp.0.join("Mac");
+        let vivlio = temp.0.join("Vivlio");
+        fs::create_dir_all(&local).unwrap();
+        fs::create_dir_all(vivlio.join("Livres/Book.sdr")).unwrap();
+        fs::create_dir_all(vivlio.join("applications/koreader")).unwrap();
+        fs::write(local.join("Book.epub"), b"same exact book").unwrap();
+        fs::write(vivlio.join("Livres/Book.epub"), b"same exact book").unwrap();
+        fs::write(
+            vivlio.join("applications/koreader/settings.reader.lua"),
+            "return { [\"document_metadata_folder\"] = \"doc\" }",
+        )
+        .unwrap();
+        fs::write(
+            vivlio.join("Livres/Book.sdr/metadata.epub.lua"),
+            "    [\"percent_finished\"] = 0.5,\n    [\"summary\"] = {\n        [\"status\"] = \"abandoned\",\n        [\"modified\"] = \"2024-06-05\",\n    },\n",
+        )
+        .unwrap();
+        let config = AppConfig {
+            library_roots: vec![LibraryRoot {
+                id: "local".into(),
+                name: "Mac".into(),
+                path: local,
+                kind: RootKind::Local,
+            }],
+            vivlio_path: Some(vivlio.clone()),
+        };
+
+        let catalog = build(&config, Some(&vivlio));
+
+        let item = &catalog.items[0];
+        assert_eq!(item.copies.len(), 2);
+        assert_eq!(
+            item.progress.as_ref().unwrap().state,
+            ProgressState::Reading
+        );
+        assert_eq!(item.progress.as_ref().unwrap().percent, Some(0.5));
+        assert!(item
+            .copies
+            .iter()
+            .all(|copy| copy.progress.as_ref().unwrap().percent == Some(0.5)));
     }
 
     #[test]
