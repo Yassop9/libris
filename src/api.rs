@@ -1,13 +1,14 @@
 use crate::config::AppConfig;
 use crate::device::detect::{discover as discover_vivlio, is_vivlio_root, status as device_status};
 use crate::device::plugins::list_plugins;
-use crate::library::catalog::build as build_catalog;
+use crate::library::catalog::{build as build_catalog, source_id as catalog_source_id};
+use crate::library::covers::{canonical_book_path, extract as extract_cover};
 use crate::library::roots::{add_external_root, remove_root};
 use crate::library::scanner::scan_directory;
 use crate::platform;
 use serde::Deserialize;
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tiny_http::{Header, Method, Request, Response, StatusCode};
 
 #[derive(Deserialize)]
@@ -31,6 +32,10 @@ pub fn handle(mut request: Request) {
     }
 
     let path = request.url().split('?').next().unwrap_or_default();
+    if request.method() == &Method::Get && path == "/api/library/cover" {
+        cover_response(request);
+        return;
+    }
     let result = match (request.method(), path) {
         (&Method::Get, "/api/library/roots") => list_roots(),
         (&Method::Get, "/api/library/catalog") => catalog(),
@@ -103,6 +108,190 @@ fn catalog() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let vivlio = discover_vivlio(config.vivlio_path.as_deref());
     Ok(json!(build_catalog(&config, vivlio.as_deref())))
+}
+
+fn cover_response(request: Request) {
+    let (source_id, relative_path) = match parse_cover_query(request.url()) {
+        Ok(query) => query,
+        Err(message) => {
+            respond_cover(
+                request,
+                StatusCode(400),
+                "text/plain; charset=utf-8",
+                &message,
+            );
+            return;
+        }
+    };
+    let config = match AppConfig::load() {
+        Ok(config) => config,
+        Err(_) => {
+            respond_cover(
+                request,
+                StatusCode(500),
+                "text/plain; charset=utf-8",
+                "Configuration Libris indisponible.",
+            );
+            return;
+        }
+    };
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
+    let Some(root) = cover_source_root(&config, vivlio.as_deref(), &source_id) else {
+        respond_cover(
+            request,
+            StatusCode(404),
+            "text/plain; charset=utf-8",
+            "Source de couverture introuvable.",
+        );
+        return;
+    };
+    if resolve_cover_path(&root, &relative_path).is_err() {
+        respond_cover(
+            request,
+            StatusCode(404),
+            "text/plain; charset=utf-8",
+            "Couverture introuvable.",
+        );
+        return;
+    }
+    let cache = match crate::config::config_path() {
+        Ok(path) => path
+            .parent()
+            .map(|parent| parent.join("cache/covers"))
+            .unwrap_or_else(|| PathBuf::from("cache/covers")),
+        Err(_) => {
+            respond_cover(
+                request,
+                StatusCode(500),
+                "text/plain; charset=utf-8",
+                "Cache Libris indisponible.",
+            );
+            return;
+        }
+    };
+    match extract_cover(&root, &relative_path, &cache) {
+        Ok(Some(cover)) => match std::fs::read(&cover.path) {
+            Ok(bytes) => {
+                let header = Header::from_bytes("Content-Type", cover.mime_type)
+                    .expect("MIME de couverture valide");
+                let response = Response::from_data(bytes)
+                    .with_status_code(StatusCode(200))
+                    .with_header(header);
+                let _ = request.respond(response);
+            }
+            Err(_) => respond_cover(
+                request,
+                StatusCode(404),
+                "text/plain; charset=utf-8",
+                "Couverture introuvable.",
+            ),
+        },
+        Ok(None) => respond_cover(
+            request,
+            StatusCode(404),
+            "text/plain; charset=utf-8",
+            "Ce livre ne contient pas de couverture exploitable.",
+        ),
+        Err(_) => respond_cover(
+            request,
+            StatusCode(404),
+            "text/plain; charset=utf-8",
+            "Couverture introuvable.",
+        ),
+    }
+}
+
+fn cover_source_root(
+    config: &AppConfig,
+    vivlio: Option<&Path>,
+    wanted_id: &str,
+) -> Option<PathBuf> {
+    if let Some(root) = config
+        .library_roots
+        .iter()
+        .find(|root| catalog_source_id(&root.path) == wanted_id)
+    {
+        return Some(root.path.clone());
+    }
+    vivlio
+        .filter(|path| catalog_source_id(path) == wanted_id)
+        .map(|path| path.join("Livres"))
+}
+
+fn parse_cover_query(url: &str) -> Result<(String, PathBuf), String> {
+    let query = url
+        .split_once('?')
+        .map(|(_, query)| query)
+        .ok_or_else(|| "Paramètres de couverture manquants.".to_owned())?;
+    let mut source_id = None;
+    let mut path = None;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        match decode_query_component(key)?.as_str() {
+            "source_id" => {
+                if source_id.replace(decode_query_component(value)?).is_some() {
+                    return Err("Identifiant de source répété.".to_owned());
+                }
+            }
+            "path" => {
+                if path.replace(decode_query_component(value)?).is_some() {
+                    return Err("Chemin répété.".to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    let source_id = source_id.filter(|value| !value.is_empty());
+    let path = path.filter(|value| !value.is_empty());
+    match (source_id, path) {
+        (Some(source_id), Some(path)) => Ok((source_id, PathBuf::from(path))),
+        _ => Err("Identifiant de source ou chemin manquant.".to_owned()),
+    }
+}
+
+fn decode_query_component(value: &str) -> Result<String, String> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let high = bytes
+                .get(index + 1)
+                .and_then(|byte| query_hex(*byte))
+                .ok_or_else(|| "Encodage de chemin invalide.".to_owned())?;
+            let low = bytes
+                .get(index + 2)
+                .and_then(|byte| query_hex(*byte))
+                .ok_or_else(|| "Encodage de chemin invalide.".to_owned())?;
+            decoded.push((high << 4) | low);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).map_err(|_| "Le chemin doit être encodé en UTF-8.".to_owned())
+}
+
+fn query_hex(value: u8) -> Option<u8> {
+    match value {
+        b'0'..=b'9' => Some(value - b'0'),
+        b'a'..=b'f' => Some(value - b'a' + 10),
+        b'A'..=b'F' => Some(value - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn resolve_cover_path(root: &Path, relative_path: &Path) -> Result<PathBuf, String> {
+    canonical_book_path(root, relative_path).map_err(|error| error.to_string())
+}
+
+fn respond_cover(request: Request, status: StatusCode, mime_type: &str, body: &str) {
+    let header = Header::from_bytes("Content-Type", mime_type).expect("MIME de réponse valide");
+    let response = Response::from_string(body.to_owned())
+        .with_status_code(status)
+        .with_header(header);
+    let _ = request.respond(response);
 }
 
 fn device() -> Result<serde_json::Value, String> {
@@ -236,4 +425,63 @@ fn respond(request: Request, status: StatusCode, body: serde_json::Value) {
         .with_status_code(status)
         .with_header(header);
     let _ = request.respond(response);
+}
+
+#[cfg(test)]
+mod cover_route_tests {
+    use super::{parse_cover_query, resolve_cover_path};
+    use std::fs;
+    use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT_TEMP_ID: AtomicUsize = AtomicUsize::new(0);
+
+    fn temp_dir() -> std::path::PathBuf {
+        let nonce = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("libris-cover-route-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn cover_route_rejects_paths_outside_roots() {
+        let temp = temp_dir();
+        let root = temp.join("library");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(temp.join("private.png"), b"private").unwrap();
+
+        assert!(resolve_cover_path(&root, Path::new("../private.png")).is_err());
+        assert!(resolve_cover_path(&root, &temp.join("private.png")).is_err());
+        let (_, encoded_parent) =
+            parse_cover_query("/api/library/cover?source_id=source-1&path=%2E%2E%2Fprivate.png")
+                .unwrap();
+        assert!(resolve_cover_path(&root, &encoded_parent).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(temp.join("private.png"), root.join("linked.png")).unwrap();
+            assert!(resolve_cover_path(&root, Path::new("linked.png")).is_err());
+        }
+        fs::remove_dir_all(temp).unwrap();
+    }
+
+    #[test]
+    fn cover_route_accepts_unicode_relative_path() {
+        let temp = temp_dir();
+        let root = temp.join("library");
+        fs::create_dir_all(&root).unwrap();
+        let cover = root.join("été écran.png");
+        fs::write(&cover, b"image").unwrap();
+
+        let (_, relative) = parse_cover_query(
+            "/api/library/cover?source_id=source-1&path=%C3%A9t%C3%A9%20%C3%A9cran.png",
+        )
+        .unwrap();
+
+        assert_eq!(
+            resolve_cover_path(&root, &relative).unwrap(),
+            cover.canonicalize().unwrap()
+        );
+        fs::remove_dir_all(temp).unwrap();
+    }
 }

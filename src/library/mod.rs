@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub mod catalog;
+pub mod covers;
 pub mod fingerprint;
 pub mod metadata;
 pub mod roots;

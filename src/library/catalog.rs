@@ -152,10 +152,24 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
         });
     }
 
-    LibraryCatalog {
-        sources,
-        items: group_books(books),
+    let mut items = group_books(books);
+    for item in &mut items {
+        item.cover_url = item.copies.iter().find_map(|copy| {
+            let extension = copy
+                .relative_path
+                .extension()
+                .and_then(|value| value.to_str())?
+                .to_ascii_lowercase();
+            matches!(extension.as_str(), "epub" | "cbz" | "zip" | "pdf").then(|| {
+                format!(
+                    "/api/library/cover?source_id={}&path={}",
+                    copy.source_id,
+                    encode_query_component(&copy.relative_path.to_string_lossy())
+                )
+            })
+        });
     }
+    LibraryCatalog { sources, items }
 }
 
 fn describe_entry(
@@ -370,7 +384,7 @@ fn unite(parents: &mut HashMap<String, String>, left: &str, right: &str) {
     }
 }
 
-fn source_id(path: &Path) -> String {
+pub(crate) fn source_id(path: &Path) -> String {
     let digest = Sha256::digest(path.to_string_lossy().as_bytes());
     format!("source-{}", to_hex(&digest[..12]))
 }
@@ -383,6 +397,18 @@ fn to_hex(bytes: &[u8]) -> String {
         output.push(HEX[(byte & 0x0f) as usize] as char);
     }
     output
+}
+
+fn encode_query_component(value: &str) -> String {
+    let mut encoded = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
 }
 
 fn normalize(value: &str) -> String {
@@ -483,6 +509,26 @@ mod tests {
 
         assert_eq!(catalog.items.len(), 2);
         assert_ne!(catalog.items[0].series, catalog.items[1].series);
+    }
+
+    #[test]
+    fn catalog_generates_an_opaque_cover_url_for_unicode_paths() {
+        let temp = TempDir::new();
+        let root_path = temp.0.join("Library");
+        let folder = root_path.join("été");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("Book.epub"), b"not an epub").unwrap();
+        let config = AppConfig {
+            library_roots: vec![root(root_path.clone())],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+        let url = catalog.items[0].cover_url.as_deref().unwrap();
+
+        assert!(url.contains("source_id=source-"));
+        assert!(url.contains("path=%C3%A9t%C3%A9%2FBook.epub"));
+        assert!(!url.contains(&root_path.to_string_lossy().to_string()));
     }
 
     #[test]

@@ -36,3 +36,53 @@ pub fn choose_folder() -> io::Result<Option<PathBuf>> {
         Ok((!selected.is_empty()).then(|| PathBuf::from(selected)))
     }
 }
+
+/// Creates a PDF thumbnail with the native macOS Quick Look tool when available.
+/// The caller owns `output_dir` and is responsible for removing it afterward.
+pub fn pdf_thumbnail(
+    source: &std::path::Path,
+    output_dir: &std::path::Path,
+) -> io::Result<Option<PathBuf>> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::{Command, Stdio};
+        use std::thread;
+        use std::time::{Duration, Instant};
+
+        let mut child = Command::new("qlmanage")
+            .args(["-t", "-s", "512", "-o"])
+            .arg(output_dir)
+            .arg(source)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Ok(None);
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        if !status.success() {
+            return Ok(None);
+        }
+        let mut thumbnails: Vec<_> = std::fs::read_dir(output_dir)?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|value| value.to_str()) == Some("png"))
+            .collect();
+        thumbnails.sort();
+        return Ok(thumbnails.into_iter().next());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (source, output_dir);
+        Ok(None)
+    }
+}
