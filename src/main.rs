@@ -1,3 +1,7 @@
+mod api;
+mod config;
+mod library;
+mod platform;
 mod server;
 
 fn main() {
@@ -6,3 +10,5 @@ fn main() {
         std::process::exit(1);
     }
 }
+mod device;
+mod stats;

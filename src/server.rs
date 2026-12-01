@@ -1,3 +1,4 @@
+use crate::api;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,10 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     println!("Arrête le serveur avec Ctrl+C.");
 
     for request in server.incoming_requests() {
+        if request.url().starts_with("/api/") {
+            api::handle(request);
+            continue;
+        }
         if request.method() != &Method::Get {
             let _ = request
                 .respond(Response::from_string("Méthode non autorisée").with_status_code(405));

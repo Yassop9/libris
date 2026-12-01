@@ -18,22 +18,34 @@
   <div class="settings-content">
     <section class="settings-section" id="library-settings">
       <div>
-        <h2>Emplacement de la bibliothèque</h2>
-        <p>Dossier contenant tes mangas et tes livres.</p>
+        <h2>Dossiers de livres</h2>
+        <p>Les dossiers ajoutés ici sont parcourus en lecture seule.</p>
       </div>
-      <div class="path-field">
-        <span data-icon="folder-open" aria-hidden="true"></span><code>~/Mangas</code
-        ><button class="button button-subtle" type="button">Modifier</button>
+      <div id="library-roots" class="file-list" aria-live="polite">
+        <div><small>Chargement des dossiers…</small></div>
       </div>
-      <label class="setting-row"
-        ><span
-          ><strong>Rechercher dans les sous-dossiers</strong
-          ><small
-            >Inclure les livres rangés dans les dossiers enfants.</small
-          ></span
-        ><button class="toggle-switch on" aria-label="Option activée">
-          <i></i></button
-      ></label>
+      <button class="button button-primary" type="button" data-add-library-root>
+        <span data-icon="folder-plus" aria-hidden="true"></span> Ajouter un dossier
+      </button>
+    </section>
+    <section class="settings-section" id="device-settings">
+      <div>
+        <h2>Liseuse</h2>
+        <p>Choisis le volume Vivlio monté en USB. Libris le lira sans modifier ses fichiers.</p>
+      </div>
+      <div id="device-settings-status" class="path-field"></div>
+      <button class="button button-subtle" type="button" data-select-vivlio>
+        <span data-icon="device-tablet" aria-hidden="true"></span> Choisir la liseuse
+      </button>
+    </section>
+    <section class="settings-section" id="plugin-settings">
+      <div>
+        <h2>Plugins KOReader</h2>
+        <p>Plugins détectés sur la liseuse et leur état d’activation.</p>
+      </div>
+      <div id="device-plugins" class="file-list" aria-live="polite">
+        <div><small>Chargement des plugins…</small></div>
+      </div>
     </section>
     <section class="settings-section" id="appearance-settings">
       <div>

@@ -3,40 +3,23 @@
     <p class="eyebrow">TA COLLECTION</p>
     <h1>Bibliothèque</h1>
     <p class="page-intro">
-      Tous tes mangas et tes livres, réunis au même endroit.
+      Livres trouvés dans les dossiers que tu as choisis. Libris les parcourt sans les modifier.
     </p>
   </div>
-  <button class="button button-primary" type="button">
-    <span data-icon="plus" aria-hidden="true"></span> Importer un livre
-  </button>
 </section>
 <section class="library-toolbar card-surface">
-  <label class="search-field"
-    ><span data-icon="magnifying-glass" aria-hidden="true"></span
-    ><input
-      type="search"
-      placeholder="Rechercher un titre ou un auteur…"
-      data-library-search
-  /></label>
-  <div class="toolbar-actions">
-    <button class="filter-chip active" type="button">Tout <span>8</span></button
-    ><button class="filter-chip" type="button">Sur le Mac</button
-    ><button class="filter-chip" type="button">Sur la Vivlio</button
-    ><button class="icon-button" type="button" aria-label="Options d’affichage">
-      ☷
-    </button>
-  </div>
+  <label class="search-field">
+    <span data-icon="magnifying-glass" aria-hidden="true"></span>
+    <input type="search" placeholder="Rechercher un titre, une série ou un dossier…" data-library-search />
+  </label>
 </section>
 <section class="library-summary">
-  <span id="library-count">8 livres</span
-  ><span class="summary-separator">·</span><span>3 séries</span
-  ><span class="summary-spacer"></span
-  ><button class="sort-button" type="button">
-    Tri : récemment ajoutés <span data-icon="chevron-down" aria-hidden="true"></span>
-  </button>
+  <span id="library-count">Lecture des dossiers…</span>
 </section>
-<section
-  class="book-grid"
-  id="library-books"
-  aria-label="Livres de la bibliothèque"
-></section>
+<section class="content-section">
+  <h2>Sources parcourues</h2>
+  <div class="recent-list" id="library-status" aria-live="polite"></div>
+</section>
+<section class="content-section">
+  <div class="file-list" id="library-books" aria-label="Livres trouvés"></div>
+</section>

@@ -1,4 +1,8 @@
 import { books, metrics, recentActivity } from "./data/demo.js";
+import { initializeLibrary } from "./library.js";
+import { initializeDevicePage } from "./device.js";
+import { initializeSettings } from "./settings.js";
+import { initializeStatistics } from "./statistics.js";
 
 function escapeHtml(value) {
   return String(value).replace(
@@ -24,6 +28,11 @@ function activityRow(item) {
 }
 
 export function hydratePage(page) {
+  if (page === "library") initializeLibrary();
+  if (page === "device") initializeDevicePage();
+  if (page === "settings") initializeSettings();
+  if (page === "statistics") initializeStatistics();
+
   if (page === "search") {
     const root = document.querySelector("#page-content");
     const buttons = root.querySelectorAll("[data-search-mode]");
