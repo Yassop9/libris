@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+pub mod catalog;
+pub mod fingerprint;
 pub mod metadata;
 pub mod roots;
 pub mod scanner;

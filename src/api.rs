@@ -1,6 +1,7 @@
 use crate::config::AppConfig;
 use crate::device::detect::{discover as discover_vivlio, is_vivlio_root, status as device_status};
 use crate::device::plugins::list_plugins;
+use crate::library::catalog::build as build_catalog;
 use crate::library::roots::{add_external_root, remove_root};
 use crate::library::scanner::scan_directory;
 use crate::platform;
@@ -32,6 +33,7 @@ pub fn handle(mut request: Request) {
     let path = request.url().split('?').next().unwrap_or_default();
     let result = match (request.method(), path) {
         (&Method::Get, "/api/library/roots") => list_roots(),
+        (&Method::Get, "/api/library/catalog") => catalog(),
         (&Method::Get, "/api/library") => scan_roots(),
         (&Method::Get, "/api/device") => device(),
         (&Method::Get, "/api/device/plugins") => device_plugins(),
@@ -95,6 +97,12 @@ fn scan_roots() -> Result<serde_json::Value, String> {
         }
     }
     Ok(json!({"roots":roots}))
+}
+
+fn catalog() -> Result<serde_json::Value, String> {
+    let config = AppConfig::load().map_err(|error| error.to_string())?;
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
+    Ok(json!(build_catalog(&config, vivlio.as_deref())))
 }
 
 fn device() -> Result<serde_json::Value, String> {
