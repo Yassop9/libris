@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -i ./ui/styles/tailwind.css -o ./ui/styles/app.css --minify",
-    "watch:css": "tailwindcss -i ./ui/styles/tailwind.css -o ./ui/styles/app.css --watch"
+    "watch:css": "tailwindcss -i ./ui/styles/tailwind.css -o ./ui/styles/app.css --minify --watch",
+    "dev": "node ./dev.mjs"
   }
 }

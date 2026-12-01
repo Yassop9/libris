@@ -25,16 +25,16 @@ npm install
 npm run build:css
 ```
 
-Pour recompiler automatiquement pendant le développement :
+Pour lancer toute l’interface en mode développement, avec recompilation CSS et redémarrage du serveur Rust à chaque changement :
 
 ```bash
-npm run watch:css
+npm run dev
 ```
 
-Pour relancer le serveur Rust automatiquement après un changement de code, installe `cargo-watch` une fois avec `cargo install cargo-watch`, puis lance :
+Cette commande lance `cargo-watch` et le watcher Tailwind ensemble. Installe `cargo-watch` une fois si nécessaire :
 
 ```bash
-cargo watch -x run
+cargo install cargo-watch
 ```
 
-Les fichiers HTML et JavaScript sont servis directement : recharge la page du navigateur après les avoir modifiés. Pour suivre simultanément les changements Rust et CSS, garde `cargo watch -x run` et `npm run watch:css` ouverts dans deux terminaux.
+Les modifications HTML et JavaScript sont servies directement; recharge la page du navigateur pour les voir.
