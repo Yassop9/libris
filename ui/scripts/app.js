@@ -17,5 +17,6 @@ try {
   initializeTheme();
   initializeNavigation();
 } catch (error) {
-  document.querySelector("#page-content").innerHTML = `<section class="empty-state"><strong>Libris n’a pas pu démarrer</strong><p>${error.message}</p></section>`;
+  document.querySelector("#page-content").innerHTML =
+    `<section class="empty-state"><strong>Libris n’a pas pu démarrer</strong><p>${error.message}</p></section>`;
 }
