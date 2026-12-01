@@ -1,8 +1,8 @@
 export const metrics = [
-  { label: "Livres dans la bibliothèque", value: "8", detail: "Dans tes dossiers", icon: "▦", tone: "violet" },
-  { label: "En cours de lecture", value: "2", detail: "À reprendre quand tu veux", icon: "◷", tone: "blue" },
-  { label: "Sur la liseuse", value: "5", detail: "Dernière synchro : aujourd’hui", icon: "▣", tone: "green" },
-  { label: "Espace disponible", value: "28,99 Go", detail: "Sur ta Vivlio", icon: "◫", tone: "amber" },
+  { label: "Livres dans la bibliothèque", value: "8", detail: "Dans tes dossiers", icon: "book-open", tone: "violet" },
+  { label: "En cours de lecture", value: "2", detail: "À reprendre quand tu veux", icon: "clock", tone: "blue" },
+  { label: "Sur la liseuse", value: "5", detail: "Dernière synchro : aujourd’hui", icon: "device-tablet", tone: "green" },
+  { label: "Espace disponible", value: "28,99 Go", detail: "Sur ta Vivlio", icon: "circle-stack", tone: "amber" },
 ];
 
 export const books = [
@@ -17,7 +17,7 @@ export const books = [
 ];
 
 export const recentActivity = [
-  { title: "La Passe-miroir", detail: "Lecture reprise à la page 214", time: "Aujourd’hui", icon: "◷" },
-  { title: "Dune", detail: "Progression mise à jour", time: "Hier", icon: "↗" },
-  { title: "Le Nom du vent", detail: "Livre ajouté à la bibliothèque", time: "12 nov.", icon: "+" },
+  { title: "La Passe-miroir", detail: "Lecture reprise à la page 214", time: "Aujourd’hui", icon: "clock" },
+  { title: "Dune", detail: "Progression mise à jour", time: "Hier", icon: "arrow-trending-up" },
+  { title: "Le Nom du vent", detail: "Livre ajouté à la bibliothèque", time: "12 nov.", icon: "plus" },
 ];

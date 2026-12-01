@@ -5,7 +5,7 @@ function escapeHtml(value) {
 }
 
 export function metricCard(metric) {
-  return `<article class="metric-card"><div class="metric-card-heading"><span class="metric-label">${escapeHtml(metric.label)}</span><span class="metric-icon ${escapeHtml(metric.tone)}">${escapeHtml(metric.icon)}</span></div><strong>${escapeHtml(metric.value)}</strong><span class="metric-foot">${escapeHtml(metric.detail)}</span></article>`;
+  return `<article class="metric-card"><div class="metric-card-heading"><span class="metric-label">${escapeHtml(metric.label)}</span><span class="metric-icon ${escapeHtml(metric.tone)}" data-icon="${escapeHtml(metric.icon)}" aria-hidden="true"></span></div><strong>${escapeHtml(metric.value)}</strong><span class="metric-foot">${escapeHtml(metric.detail)}</span></article>`;
 }
 
 export function bookCard(book, compact = false) {
@@ -14,7 +14,7 @@ export function bookCard(book, compact = false) {
 }
 
 function activityRow(item) {
-  return `<div class="recent-row"><span class="activity-icon">${escapeHtml(item.icon)}</span><span class="recent-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></span><span class="recent-date">${escapeHtml(item.time)}</span></div>`;
+  return `<div class="recent-row"><span class="activity-icon" data-icon="${escapeHtml(item.icon)}" aria-hidden="true"></span><span class="recent-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></span><span class="recent-date">${escapeHtml(item.time)}</span></div>`;
 }
 
 export function hydratePage(page) {
@@ -29,7 +29,7 @@ export function hydratePage(page) {
     const search = document.querySelector("[data-library-search]");
     const render = (query = "") => {
       const filtered = books.filter((book) => `${book.title} ${book.author}`.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr")));
-      list.innerHTML = filtered.length ? filtered.map((book) => bookCard(book)).join("") : `<div class="empty-state"><span>⌕</span><strong>Aucun livre trouvé</strong><p>Essaie avec un autre titre ou auteur.</p></div>`;
+      list.innerHTML = filtered.length ? filtered.map((book) => bookCard(book)).join("") : `<div class="empty-state"><span data-icon="magnifying-glass" aria-hidden="true"></span><strong>Aucun livre trouvé</strong><p>Essaie avec un autre titre ou auteur.</p></div>`;
       document.querySelector("#library-count").textContent = `${filtered.length} livre${filtered.length > 1 ? "s" : ""}`;
     };
     render();

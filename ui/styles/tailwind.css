@@ -126,6 +126,7 @@ a { color: inherit; }
 .primary-nav a.active { background: var(--accent-soft); color: var(--text); }
 .primary-nav a.active .nav-icon { color: var(--accent); }
 .nav-icon { display: grid; width: 19px; place-items: center; color: var(--muted); font-size: 18px; }
+.heroicon { display: inline-block; width: 1.15em; height: 1.15em; flex: 0 0 auto; }
 .nav-count { margin-left: auto; color: var(--faint); font-size: 11px; }
 .sidebar-bottom { display: grid; gap: 12px; margin-top: auto; }
 .settings-link { font-size: 13px; }

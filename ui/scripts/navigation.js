@@ -1,4 +1,5 @@
 import { hydratePage } from "./components.js";
+import { renderIcons } from "./icons.js";
 
 const pages = {
   dashboard: { file: "dashboard.html", title: "Tableau de bord" },
@@ -21,10 +22,12 @@ export function initializeNavigation() {
     const response = await fetch(`/pages/${pages[selected].file}`);
     if (!response.ok) throw new Error(`Impossible de charger la page ${selected}.`);
     content.innerHTML = await response.text();
+    renderIcons(content);
     document.querySelector("#page-title").textContent = pages[selected].title;
     document.querySelectorAll("[data-page]").forEach((link) => link.classList.toggle("active", link.dataset.page === selected));
     if (updateHash && location.hash !== `#${selected}`) history.pushState({ page: selected }, "", `#${selected}`);
     hydratePage(selected);
+    renderIcons(content);
     content.focus({ preventScroll: true });
   }
 

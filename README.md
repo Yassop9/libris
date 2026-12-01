@@ -30,3 +30,11 @@ Pour recompiler automatiquement pendant le développement :
 ```bash
 npm run watch:css
 ```
+
+Pour relancer le serveur Rust automatiquement après un changement de code, installe `cargo-watch` une fois avec `cargo install cargo-watch`, puis lance :
+
+```bash
+cargo watch -x run
+```
+
+Les fichiers HTML et JavaScript sont servis directement : recharge la page du navigateur après les avoir modifiés. Pour suivre simultanément les changements Rust et CSS, garde `cargo watch -x run` et `npm run watch:css` ouverts dans deux terminaux.

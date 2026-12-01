@@ -1,5 +1,6 @@
 import { initializeNavigation } from "./navigation.js";
 import { initializeTheme } from "./theme.js";
+import { renderIcons } from "./icons.js";
 
 async function mount(selector, path) {
   const response = await fetch(path);
@@ -12,6 +13,7 @@ try {
     mount("#sidebar-mount", "/components/sidebar.html"),
     mount("#topbar-mount", "/components/topbar.html"),
   ]);
+  renderIcons(document);
   initializeTheme();
   initializeNavigation();
 } catch (error) {
