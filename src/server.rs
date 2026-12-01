@@ -14,7 +14,8 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
 
     for request in server.incoming_requests() {
         if request.method() != &Method::Get {
-            let _ = request.respond(Response::from_string("Méthode non autorisée").with_status_code(405));
+            let _ = request
+                .respond(Response::from_string("Méthode non autorisée").with_status_code(405));
             continue;
         }
 
@@ -22,7 +23,8 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
             Some(path) => match fs::read(&path) {
                 Ok(contents) => {
                     let mime = content_type(&path);
-                    let header = Header::from_bytes("Content-Type", mime).expect("header MIME valide");
+                    let header =
+                        Header::from_bytes("Content-Type", mime).expect("header MIME valide");
                     Response::from_data(contents).with_header(header)
                 }
                 Err(_) => Response::from_string("Fichier introuvable").with_status_code(404),
@@ -38,7 +40,10 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 fn resolve_file(root: &Path, request_url: &str) -> Option<PathBuf> {
     let path = request_url.split('?').next()?.trim_start_matches('/');
-    if path.contains('\\') || path.contains(':') || path.split('/').any(|part| part == ".." || part == ".") {
+    if path.contains('\\')
+        || path.contains(':')
+        || path.split('/').any(|part| part == ".." || part == ".")
+    {
         return None;
     }
 
@@ -50,7 +55,11 @@ fn resolve_file(root: &Path, request_url: &str) -> Option<PathBuf> {
 }
 
 fn content_type(path: &Path) -> &'static str {
-    match path.extension().and_then(|extension| extension.to_str()).unwrap_or_default() {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+    {
         "html" => "text/html; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "js" => "text/javascript; charset=utf-8",
