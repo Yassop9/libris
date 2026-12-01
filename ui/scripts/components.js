@@ -24,6 +24,25 @@ function activityRow(item) {
 }
 
 export function hydratePage(page) {
+  if (page === "search") {
+    const root = document.querySelector("#page-content");
+    const buttons = root.querySelectorAll("[data-search-mode]");
+    const panels = root.querySelectorAll("[data-search-panel]");
+
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        buttons.forEach((item) => {
+          const selected = item === button;
+          item.classList.toggle("active", selected);
+          item.setAttribute("aria-pressed", String(selected));
+        });
+        panels.forEach((panel) => {
+          panel.hidden = panel.dataset.searchPanel !== button.dataset.searchMode;
+        });
+      });
+    });
+  }
+
   if (page === "dashboard") {
     document.querySelector("#dashboard-metrics").innerHTML = metrics
       .map(metricCard)
