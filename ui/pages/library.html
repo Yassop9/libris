@@ -1,0 +1,42 @@
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">TA COLLECTION</p>
+    <h1>Bibliothèque</h1>
+    <p class="page-intro">
+      Tous tes mangas et tes livres, réunis au même endroit.
+    </p>
+  </div>
+  <button class="button button-primary" type="button">
+    <span data-icon="plus" aria-hidden="true"></span> Importer un livre
+  </button>
+</section>
+<section class="library-toolbar card-surface">
+  <label class="search-field"
+    ><span data-icon="magnifying-glass" aria-hidden="true"></span
+    ><input
+      type="search"
+      placeholder="Rechercher un titre ou un auteur…"
+      data-library-search
+  /></label>
+  <div class="toolbar-actions">
+    <button class="filter-chip active" type="button">Tout <span>8</span></button
+    ><button class="filter-chip" type="button">Sur le Mac</button
+    ><button class="filter-chip" type="button">Sur la Vivlio</button
+    ><button class="icon-button" type="button" aria-label="Options d’affichage">
+      ☷
+    </button>
+  </div>
+</section>
+<section class="library-summary">
+  <span id="library-count">8 livres</span
+  ><span class="summary-separator">·</span><span>3 séries</span
+  ><span class="summary-spacer"></span
+  ><button class="sort-button" type="button">
+    Tri : récemment ajoutés <span data-icon="chevron-down" aria-hidden="true"></span>
+  </button>
+</section>
+<section
+  class="book-grid"
+  id="library-books"
+  aria-label="Livres de la bibliothèque"
+></section>
