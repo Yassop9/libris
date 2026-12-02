@@ -202,10 +202,13 @@ fn remove_refuses_escaping_paths() {
         "Livres/../../mac/secret.txt",
         "",
     ] {
-        assert!(remove(&t.dev(), rel, &[outside.clone()]).is_err(), "{rel}");
+        assert!(
+            remove(&t.dev(), rel, std::slice::from_ref(&outside)).is_err(),
+            "{rel}"
+        );
     }
     std::os::unix::fs::symlink(t.0.join("mac"), t.dev().join("lien")).unwrap();
-    assert!(remove(&t.dev(), "lien/secret.txt", &[outside.clone()]).is_err());
+    assert!(remove(&t.dev(), "lien/secret.txt", std::slice::from_ref(&outside)).is_err());
     assert!(outside.exists());
 }
 
