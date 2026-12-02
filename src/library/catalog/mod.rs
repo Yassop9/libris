@@ -1,0 +1,240 @@
+mod cache;
+mod entries;
+mod grouping;
+mod progress;
+mod sources;
+#[cfg(test)]
+mod tests;
+mod text;
+mod volume;
+
+use super::fingerprint::full_hash;
+use super::scanner::{scan_directory, ScanIssue};
+use super::RootKind;
+use crate::config::AppConfig;
+use crate::device::progress::ReadingProgress;
+use cache::{load_catalog_cache, save_catalog_cache};
+use entries::{describe_entry, CatalogEntry};
+use grouping::group_books;
+use serde::Serialize;
+use sources::BookSource;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use text::encode_query_component;
+
+pub(crate) use entries::{is_comic, is_light_novel_path};
+pub(crate) use sources::source_id;
+pub(crate) use volume::parse_volume_hint;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LibraryCatalog {
+    pub sources: Vec<CatalogSource>,
+    pub items: Vec<CatalogItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogSource {
+    pub source_id: String,
+    pub name: String,
+    pub source_kind: SourceKind,
+    pub available: bool,
+    pub issue_count: usize,
+    pub issues: Vec<ScanIssue>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceKind {
+    Local,
+    External,
+    Vivlio,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogItem {
+    pub id: String,
+    pub title: String,
+    pub series: Option<String>,
+    pub author: Option<String>,
+    pub formats: Vec<String>,
+    pub content_kind: String,
+    pub conflict: bool,
+    pub size_bytes: u64,
+    pub copies: Vec<BookCopy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReadingProgress>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BookCopy {
+    pub source_id: String,
+    pub source_name: String,
+    pub source_kind: SourceKind,
+    pub relative_path: PathBuf,
+    pub size_bytes: u64,
+    pub modified_unix: u64,
+    pub content_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume_number: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReadingProgress>,
+}
+
+/// Builds the public catalog from configured folders and an optional Vivlio mount.
+pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
+    let mut books = Vec::new();
+    let mut sources = Vec::new();
+    #[cfg(test)]
+    let cache_path: Option<PathBuf> = None;
+    #[cfg(not(test))]
+    let cache_path = crate::config::config_path().ok().and_then(|path| {
+        path.parent()
+            .map(|parent| parent.join("cache/catalog.json"))
+    });
+    let cached_books = cache_path
+        .as_deref()
+        .map(load_catalog_cache)
+        .unwrap_or_default();
+
+    let configured = config.library_roots.iter().map(|root| BookSource {
+        id: source_id(&root.path),
+        name: root.name.clone(),
+        kind: match root.kind {
+            RootKind::Local => SourceKind::Local,
+            RootKind::External => SourceKind::External,
+        },
+        scan_root: root.path.clone(),
+    });
+    let vivlio = vivlio.map(|path| BookSource {
+        id: source_id(path),
+        name: "Vivlio".to_owned(),
+        kind: SourceKind::Vivlio,
+        scan_root: path.join("Livres"),
+    });
+
+    for source in configured.chain(vivlio) {
+        let scan = match scan_directory(&source.scan_root) {
+            Ok(scan) => scan,
+            Err(error) => {
+                let issue = ScanIssue {
+                    relative_path: PathBuf::new(),
+                    message: error.to_string(),
+                };
+                sources.push(CatalogSource {
+                    source_id: source.id,
+                    name: source.name,
+                    source_kind: source.kind,
+                    available: false,
+                    issue_count: 1,
+                    issues: vec![issue],
+                });
+                continue;
+            }
+        };
+
+        let source_root = source
+            .scan_root
+            .canonicalize()
+            .unwrap_or(source.scan_root.clone());
+        let mut issues = scan.issues;
+        for file in scan.files {
+            let cache_key = format!("{}\0{}", source.id, file.relative_path.to_string_lossy());
+            let cached = cached_books
+                .get(&cache_key)
+                .filter(|entry| {
+                    entry.size_bytes == file.size_bytes
+                        && entry.modified_unix_nanos == file.modified_unix_nanos
+                })
+                .cloned();
+            match describe_entry(&source, &source_root, &file, cache_key, cached, &mut issues) {
+                Some(book) => books.push(book),
+                None => continue,
+            }
+        }
+
+        let issue_count = issues.len();
+        sources.push(CatalogSource {
+            source_id: source.id,
+            name: source.name,
+            source_kind: source.kind,
+            available: true,
+            issue_count,
+            issues,
+        });
+    }
+
+    let mut quick_groups: HashMap<String, Vec<usize>> = HashMap::new();
+    for (index, book) in books.iter().enumerate() {
+        quick_groups
+            .entry(book.quick_fingerprint.clone())
+            .or_default()
+            .push(index);
+    }
+    let mut unreadable = HashSet::new();
+    for indices in quick_groups.values().filter(|indices| indices.len() > 1) {
+        for &index in indices {
+            let entry = &mut books[index];
+            if entry.cache_record.content_id != entry.quick_fingerprint {
+                entry.copy.content_id = entry.cache_record.content_id.clone();
+                continue;
+            }
+            match full_hash(&entry.fingerprint_path) {
+                Ok(content_id) => {
+                    entry.copy.content_id = content_id.clone();
+                    entry.cache_record.content_id = content_id;
+                }
+                Err(error) => {
+                    if let Some(source) = sources
+                        .iter_mut()
+                        .find(|source| source.source_id == entry.copy.source_id)
+                    {
+                        source.issue_count += 1;
+                        source.issues.push(ScanIssue {
+                            relative_path: entry.copy.relative_path.clone(),
+                            message: error.to_string(),
+                        });
+                    }
+                    unreadable.insert(index);
+                }
+            }
+        }
+    }
+    if let Some(cache_path) = cache_path.as_deref() {
+        let updated = books
+            .iter()
+            .map(|book| (book.cache_key.clone(), book.cache_record.clone()))
+            .collect();
+        save_catalog_cache(cache_path, &updated);
+    }
+    let books: Vec<CatalogEntry> = books
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, book)| (!unreadable.contains(&index)).then_some(book))
+        .collect();
+    let books = super::overrides::apply(
+        &super::overrides::load(),
+        books,
+        |book| (&book.copy.source_id, &book.copy.relative_path),
+        |book| &mut book.group_key,
+    );
+    let mut items = group_books(books);
+    for item in &mut items {
+        item.cover_url = item.copies.iter().find_map(|copy| {
+            let extension = copy
+                .relative_path
+                .extension()
+                .and_then(|value| value.to_str())?
+                .to_ascii_lowercase();
+            matches!(extension.as_str(), "epub" | "cbz" | "zip" | "pdf").then(|| {
+                format!(
+                    "/api/library/cover?source_id={}&path={}",
+                    copy.source_id,
+                    encode_query_component(&copy.relative_path.to_string_lossy())
+                )
+            })
+        });
+    }
+    LibraryCatalog { sources, items }
+}
