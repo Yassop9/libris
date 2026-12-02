@@ -6,6 +6,7 @@ mod lightnovels;
 mod migration;
 mod plugins;
 mod reader;
+mod shelves;
 mod stats;
 mod suwayomi;
 mod tachimanga;
@@ -80,7 +81,8 @@ pub fn handle(mut request: Request) {
         .or_else(|| suwayomi::route(&method, &path, &mut request))
         .or_else(|| duplicates::route(&method, &path, &mut request))
         .or_else(|| lightnovels::route(&method, &path, &mut request))
-        .or_else(|| reader::route(&method, &path, &mut request));
+        .or_else(|| reader::route(&method, &path, &mut request))
+        .or_else(|| shelves::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,

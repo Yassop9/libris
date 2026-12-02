@@ -2,8 +2,8 @@
 import { apiGet, apiPost, escapeHtml } from "./api.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
-const onReader = (volume) => volume.copies.filter((copy) => copy.source_kind === "vivlio");
-const macCopy = (volume) => volume.copies.find((copy) => copy.source_kind !== "vivlio");
+export const onReader = (volume) => volume.copies.filter((copy) => copy.source_kind === "vivlio");
+export const macCopy = (volume) => volume.copies.find((copy) => copy.source_kind !== "vivlio");
 const isEpub = (copy) => /\.epub$/i.test(copy.relative_path);
 const toRef = (copy) => ({ source_id: copy.source_id, relative_path: copy.relative_path });
 const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
@@ -29,7 +29,7 @@ function summary(report) {
   return { text: parts.filter(Boolean).join(" · ") || "Rien à envoyer.", tone: count("Failed") ? "error" : "success" };
 }
 
-async function send(item, volumes, { policy = "ignore", optimize = false } = {}) {
+export async function send(item, volumes, { policy = "ignore", optimize = false } = {}) {
   const copies = volumes.map(macCopy).filter(Boolean).map(toRef);
   const report = await apiPost("/api/device/send", { item_id: item.id, copies, policy, optimize_epub: optimize });
   const { text, tone } = summary(report);
@@ -100,25 +100,32 @@ function openDialog(item, volumes) {
   });
 
   dialog.querySelectorAll("[data-remove]").forEach((button) => button.addEventListener("click", async () => {
-    const volume = volumes[Number(button.dataset.remove)];
-    const ok = await confirmAction({
-      title: `Retirer ${volume.label} de la liseuse ?`,
-      message: "Le fichier n’est supprimé que s’il existe une copie identique sur le Mac. Sinon, il est mis de côté dans Libris/mis-de-cote sur la liseuse.",
-      confirmLabel: "Retirer", danger: true,
-    });
-    if (!ok) return;
-    try {
-      let deleted = 0, aside = 0;
-      for (const copy of onReader(volume)) {
-        const { outcome } = await apiPost("/api/device/remove", { item_id: item.id, relative_path: copy.relative_path });
-        if (outcome === "Deleted") deleted += 1; else aside += 1;
-      }
-      toast([deleted && `${deleted} supprimé`, aside && `${aside} mis de côté`].filter(Boolean).join(" · "));
-      dialog.close();
-      refresh();
-    } catch (error) { toast(error.message || String(error), "error"); }
+    if (await removeFromReader(item, volumes[Number(button.dataset.remove)])) dialog.close();
   }));
 
   document.body.append(dialog);
   dialog.showModal();
+}
+
+/** Confirms, then removes every reader copy of `volume`; resolves to true when done. */
+export async function removeFromReader(item, volume) {
+  const ok = await confirmAction({
+    title: `Retirer ${volume.label} de la liseuse ?`,
+    message: "Le fichier n’est supprimé que s’il existe une copie identique sur le Mac. Sinon, il est mis de côté dans Libris/mis-de-cote sur la liseuse.",
+    confirmLabel: "Retirer", danger: true,
+  });
+  if (!ok) return false;
+  try {
+    let deleted = 0, aside = 0;
+    for (const copy of onReader(volume)) {
+      const { outcome } = await apiPost("/api/device/remove", { item_id: item.id, relative_path: copy.relative_path });
+      if (outcome === "Deleted") deleted += 1; else aside += 1;
+    }
+    toast([deleted && `${deleted} supprimé`, aside && `${aside} mis de côté`].filter(Boolean).join(" · "));
+    refresh();
+    return true;
+  } catch (error) {
+    toast(error.message || String(error), "error");
+    return false;
+  }
 }
