@@ -160,12 +160,15 @@ export async function initializeLibrary() {
     pressed(viewButtons, (b) => b.dataset.libraryView === prefs.view);
 
     // The series and volume live in the URL: reload keeps them and the topbar back arrow walks them.
+    // Leaving the list keeps its search and scroll, so "back" lands where the user was.
+    let listState = { query: "", scroll: 0 };
     onRouteParam((param, sub) => {
+      if (!activeBook) listState = { query: search.value, scroll: window.scrollY };
       activeBook = param || null;
       activeVolume = sub || null;
-      search.value = "";
+      search.value = activeBook ? "" : listState.query;
       render();
-      window.scrollTo({ top: 0 });
+      window.scrollTo({ top: activeBook ? 0 : listState.scroll });
     });
     search.addEventListener("input", render);
     syncShelves(shelfList);
