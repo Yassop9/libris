@@ -20,7 +20,7 @@ export async function initializeActivity() {
     const { entries = [] } = await apiGet("/api/journal?limit=200");
     root.innerHTML = entries.length
       ? entries.map(entryRow).join("")
-      : `<p class="page-intro">Aucune opération enregistrée pour l’instant.</p>`;
+      : `<div class="empty-state"><strong>Aucune opération pour l’instant</strong><p>Les envois, récupérations, retraits et sauvegardes apparaîtront ici.</p><a class="text-link" href="#library" data-page="library">Ouvrir la bibliothèque</a></div>`;
   } catch (error) {
     root.innerHTML = `<div class="empty-state"><strong>Journal indisponible</strong><p>${escapeHtml(error.message)}</p></div>`;
   }

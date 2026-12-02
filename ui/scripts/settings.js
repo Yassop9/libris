@@ -17,12 +17,17 @@ export async function initializeSettings() {
     item.classList.toggle("selected", on);
     if (on) item.setAttribute("aria-current", "true"); else item.removeAttribute("aria-current");
   });
+  // A clicked section stays selected even when the page end stops it below the top.
+  let clickedAt = 0;
   sectionLinks.forEach((link) => link.addEventListener("click", () => {
-    document.getElementById(link.dataset.scrollTo)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(link.dataset.scrollTo)?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
     setActive(link.dataset.scrollTo);
+    clickedAt = Date.now();
   }));
   // Highlight the section crossing the upper part of the viewport while scrolling.
   const spy = new IntersectionObserver((entries) => {
+    if (Date.now() - clickedAt < 1200) return;
     const hit = entries.find((entry) => entry.isIntersecting);
     if (hit) setActive(hit.target.id);
   }, { rootMargin: "-10% 0px -75% 0px" });
