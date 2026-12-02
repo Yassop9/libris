@@ -1,12 +1,16 @@
 mod api;
 mod backup;
 mod config;
+mod device;
+mod epub;
 mod journal;
 mod library;
 mod notes;
 mod platform;
 mod server;
+mod stats;
 mod store;
+mod suwayomi;
 
 fn main() {
     if let Err(error) = server::run() {
@@ -14,6 +18,3 @@ fn main() {
         std::process::exit(1);
     }
 }
-mod device;
-mod stats;
-mod suwayomi;
