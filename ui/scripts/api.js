@@ -97,11 +97,12 @@ export function progressLabel(value) {
   return "Progression inconnue";
 }
 
-/** Cover image, or a typographic placeholder tinted from the title. */
+/** Cover image, or a placeholder showing the title initials on a hue derived from the title. */
 export function coverMarkup(item) {
   let hash = 0;
   for (const char of item.title) hash = (hash * 31 + char.codePointAt(0)) % 360;
-  const placeholder = `<span class="cover-placeholder" style="--hue:${hash}"><b>${escapeHtml(item.title)}</b>${item.author ? `<small>${escapeHtml(item.author)}</small>` : ""}</span>`;
+  const initials = item.title.split(/[\s\-–:]+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).slice(0, 2).map((word) => [...word.replace(/^[^\p{L}\p{N}]+/u, "")][0] || "").join("").toLocaleUpperCase("fr");
+  const placeholder = `<span class="cover-placeholder" style="--hue:${hash}"><b aria-hidden="true">${escapeHtml(initials || "?")}</b></span>`;
   // The placeholder stays underneath: it shows while the cover loads and if extraction fails.
   return item.cover_url
     ? `${placeholder}<img class="cover-image" src="${escapeHtml(item.cover_url)}" alt="" loading="lazy" onerror="this.remove()" />`

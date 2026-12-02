@@ -4,23 +4,29 @@ import { confirmAction, toast, withBusy } from "./ui-kit.js";
 /** Reading notebook of a work, shown under its series header. */
 export async function mountSeriesNotes(container, item) {
   if (!container) return;
-  container.innerHTML = `<h3 class="section-heading">Carnet de lecture</h3>
+  container.innerHTML = `<details class="series-notes-details"><summary class="section-heading">Carnet de lecture (<span data-note-count>…</span>)</summary>
     <form class="note-form" data-note-add><label for="note-new">Nouvelle note</label>
     <textarea id="note-new" rows="2" maxlength="5000"></textarea>
     <button class="button button-primary" type="submit">Ajouter</button></form>
-    <div class="note-list" data-note-list></div>`;
+    <div class="note-list" data-note-list></div></details>`;
+  const details = container.querySelector("details");
   const list = container.querySelector("[data-note-list]");
   const form = container.querySelector("[data-note-add]");
   let notes = [];
 
   const render = () => {
+    container.querySelector("[data-note-count]").textContent = notes.length;
     list.innerHTML = notes.length
       ? notes.map((n) => `<article class="note card-surface" data-id="${escapeHtml(n.id)}"><p>${escapeHtml(n.text)}</p><footer><small>${escapeHtml(formatRelative(n.updated || n.created))}</small><button class="text-link" type="button" data-edit>Modifier</button><button class="text-link" type="button" data-delete>Supprimer</button></footer></article>`).join("")
       : `<p class="note-empty">Aucune note pour cette œuvre.</p>`;
   };
   const load = async () => {
     try {
+      const first = !details.dataset.loaded;
       notes = (await apiGet(`/api/notes?work=${encodeURIComponent(item.id)}`)).notes || [];
+      details.dataset.loaded = "1";
+      // Closed when empty; later reloads keep whatever the reader chose.
+      if (first) details.open = notes.length > 0;
       render();
     } catch (error) {
       list.innerHTML = `<p class="note-empty">${escapeHtml(error.message)}</p>`;

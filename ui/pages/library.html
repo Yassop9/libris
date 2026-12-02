@@ -21,12 +21,22 @@
 </section>
 <section class="library-summary">
   <span id="library-count" aria-live="polite">Lecture du catalogue…</span>
-  <label class="library-progress-filter">Progression
+  <label class="library-filter">Progression
     <select data-library-progress aria-label="Filtrer par progression">
       <option value="all">Toutes</option>
       <option value="reading">En cours</option>
       <option value="unread">À lire</option>
       <option value="finished">Terminés</option>
+    </select>
+  </label>
+  <label class="library-filter">Étagère
+    <select data-library-shelf aria-label="Filtrer par étagère"></select>
+  </label>
+  <label class="library-filter">Tri
+    <select data-library-sort aria-label="Trier les livres">
+      <option value="title">Titre</option>
+      <option value="read">Dernière lecture</option>
+      <option value="added">Ajout récent</option>
     </select>
   </label>
   <span class="summary-spacer"></span>
@@ -39,4 +49,5 @@
 <section class="library-sources" aria-label="État des sources" id="library-status" aria-live="polite"></section>
 <div id="library-current-book"></div>
 <section class="library-results" id="library-books" aria-label="Livres de la bibliothèque"></section>
+<section class="series-notes" id="library-series-notes"></section>
 </div>

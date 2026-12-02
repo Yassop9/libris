@@ -56,3 +56,8 @@ export async function withBusy(button, busyLabel, task) {
     button.innerHTML = label;
   }
 }
+
+/** "Page introuvable" state with a way back to the library. */
+export function notFoundMarkup(message = "Cette page n’existe pas ou plus.") {
+  return `<section class="empty-state"><strong>Page introuvable</strong><p>${escapeHtml(message)}</p><a class="button button-primary" href="#library" data-page="library">Retour à la bibliothèque</a></section>`;
+}
