@@ -49,40 +49,121 @@ pub fn pdf_thumbnail(
         use std::thread;
         use std::time::{Duration, Instant};
 
-        let mut child = Command::new("qlmanage")
+        if let Ok(mut child) = Command::new("qlmanage")
             .args(["-t", "-s", "512", "-o"])
             .arg(output_dir)
             .arg(source)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?;
-        let deadline = Instant::now() + Duration::from_secs(60);
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break status;
+            .spawn()
+        {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let status = loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => break Some(status),
+                    Err(_) => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break None;
+                    }
+                    _ if Instant::now() >= deadline => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break None;
+                    }
+                    _ => thread::sleep(Duration::from_millis(100)),
+                }
+            };
+            if status.is_some_and(|status| status.success()) {
+                let mut thumbnails: Vec<_> = std::fs::read_dir(output_dir)?
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .filter(|path| path.extension().and_then(|value| value.to_str()) == Some("png"))
+                    .collect();
+                thumbnails.sort();
+                if let Some(thumbnail) = thumbnails.into_iter().next() {
+                    return Ok(Some(thumbnail));
+                }
             }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Ok(None);
-            }
-            thread::sleep(Duration::from_millis(100));
-        };
-        if !status.success() {
-            return Ok(None);
         }
-        let mut thumbnails: Vec<_> = std::fs::read_dir(output_dir)?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().and_then(|value| value.to_str()) == Some("png"))
-            .collect();
-        thumbnails.sort();
-        return Ok(thumbnails.into_iter().next());
+
+        let thumbnail = output_dir.join("cover.png");
+        if Command::new("sips")
+            .args(["-s", "format", "png"])
+            .arg(source)
+            .arg("--out")
+            .arg(&thumbnail)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+            && std::fs::metadata(&thumbnail).is_ok_and(|metadata| metadata.len() > 8)
+        {
+            return Ok(Some(thumbnail));
+        }
+        return Ok(None);
     }
 
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (source, output_dir);
         Ok(None)
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::pdf_thumbnail;
+    use std::fs;
+    use std::io::Write;
+    use std::path::Path;
+
+    fn minimal_pdf(path: &Path) {
+        let content = b"BT /F1 24 Tf 20 100 Td (Libris) Tj ET";
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_owned(),
+            format!("<< /Length {} >>\nstream\n{}\nendstream", content.len(), String::from_utf8_lossy(content)),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        ];
+        let mut bytes = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(bytes.len());
+            write!(bytes, "{} 0 obj\n{}\nendobj\n", index + 1, object).unwrap();
+        }
+        let xref = bytes.len();
+        write!(
+            bytes,
+            "xref\n0 {}\n0000000000 65535 f \n",
+            objects.len() + 1
+        )
+        .unwrap();
+        for offset in offsets {
+            write!(bytes, "{offset:010} 00000 n \n").unwrap();
+        }
+        write!(
+            bytes,
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF",
+            objects.len() + 1
+        )
+        .unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn renders_a_pdf_page_when_quick_look_is_unavailable() {
+        let temp =
+            std::env::temp_dir().join(format!("libris-pdf-thumbnail-{}", std::process::id()));
+        fs::create_dir_all(&temp).unwrap();
+        let source = temp.join("book.pdf");
+        minimal_pdf(&source);
+
+        let thumbnail = pdf_thumbnail(&source, &temp).unwrap().unwrap();
+
+        assert!(thumbnail.is_file());
+        assert_eq!(&fs::read(thumbnail).unwrap()[..8], b"\x89PNG\r\n\x1a\n");
+        fs::remove_dir_all(temp).unwrap();
     }
 }

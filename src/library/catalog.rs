@@ -1,12 +1,13 @@
-use super::fingerprint::{full_hash, quick_hash, same_content};
+use super::fingerprint::{full_hash, quick_hash};
 use super::metadata;
 use super::scanner::{scan_directory, BookFile, ScanIssue};
 use super::RootKind;
 use crate::config::AppConfig;
 use crate::device::progress::{self, ProgressState, ReadingProgress};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -61,6 +62,8 @@ pub struct BookCopy {
     pub modified_unix: u64,
     pub content_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume_number: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<ReadingProgress>,
 }
 
@@ -80,14 +83,43 @@ struct CatalogEntry {
     author: Option<String>,
     format: String,
     content_kind: String,
+    volume_number: Option<f64>,
     copy_title_key: String,
+    fingerprint_path: PathBuf,
+    quick_fingerprint: String,
+    cache_key: String,
+    cache_record: CachedBook,
     copy: BookCopy,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CachedBook {
+    #[serde(default)]
+    schema_version: u8,
+    size_bytes: u64,
+    modified_unix_nanos: u128,
+    quick_fingerprint: String,
+    content_id: String,
+    metadata: metadata::BookMetadata,
+}
+
+const CATALOG_CACHE_VERSION: u8 = 2;
 
 /// Builds the public catalog from configured folders and an optional Vivlio mount.
 pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
     let mut books = Vec::new();
     let mut sources = Vec::new();
+    #[cfg(test)]
+    let cache_path: Option<PathBuf> = None;
+    #[cfg(not(test))]
+    let cache_path = crate::config::config_path().ok().and_then(|path| {
+        path.parent()
+            .map(|parent| parent.join("cache/catalog.json"))
+    });
+    let cached_books = cache_path
+        .as_deref()
+        .map(load_catalog_cache)
+        .unwrap_or_default();
 
     let configured = config.library_roots.iter().map(|root| BookSource {
         id: source_id(&root.path),
@@ -130,15 +162,16 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
             .canonicalize()
             .unwrap_or(source.scan_root.clone());
         let mut issues = scan.issues;
-        let mut quick_candidates: HashMap<String, Vec<(PathBuf, String)>> = HashMap::new();
         for file in scan.files {
-            match describe_entry(
-                &source,
-                &source_root,
-                &file,
-                &mut quick_candidates,
-                &mut issues,
-            ) {
+            let cache_key = format!("{}\0{}", source.id, file.relative_path.to_string_lossy());
+            let cached = cached_books
+                .get(&cache_key)
+                .filter(|entry| {
+                    entry.size_bytes == file.size_bytes
+                        && entry.modified_unix_nanos == file.modified_unix_nanos
+                })
+                .cloned();
+            match describe_entry(&source, &source_root, &file, cache_key, cached, &mut issues) {
                 Some(book) => books.push(book),
                 None => continue,
             }
@@ -155,6 +188,54 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
         });
     }
 
+    let mut quick_groups: HashMap<String, Vec<usize>> = HashMap::new();
+    for (index, book) in books.iter().enumerate() {
+        quick_groups
+            .entry(book.quick_fingerprint.clone())
+            .or_default()
+            .push(index);
+    }
+    let mut unreadable = HashSet::new();
+    for indices in quick_groups.values().filter(|indices| indices.len() > 1) {
+        for &index in indices {
+            let entry = &mut books[index];
+            if entry.cache_record.content_id != entry.quick_fingerprint {
+                entry.copy.content_id = entry.cache_record.content_id.clone();
+                continue;
+            }
+            match full_hash(&entry.fingerprint_path) {
+                Ok(content_id) => {
+                    entry.copy.content_id = content_id.clone();
+                    entry.cache_record.content_id = content_id;
+                }
+                Err(error) => {
+                    if let Some(source) = sources
+                        .iter_mut()
+                        .find(|source| source.source_id == entry.copy.source_id)
+                    {
+                        source.issue_count += 1;
+                        source.issues.push(ScanIssue {
+                            relative_path: entry.copy.relative_path.clone(),
+                            message: error.to_string(),
+                        });
+                    }
+                    unreadable.insert(index);
+                }
+            }
+        }
+    }
+    if let Some(cache_path) = cache_path.as_deref() {
+        let updated = books
+            .iter()
+            .map(|book| (book.cache_key.clone(), book.cache_record.clone()))
+            .collect();
+        save_catalog_cache(cache_path, &updated);
+    }
+    let books = books
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, book)| (!unreadable.contains(&index)).then_some(book))
+        .collect();
     let mut items = group_books(books);
     for item in &mut items {
         item.cover_url = item.copies.iter().find_map(|copy| {
@@ -175,51 +256,81 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
     LibraryCatalog { sources, items }
 }
 
+fn load_catalog_cache(path: &Path) -> HashMap<String, CachedBook> {
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn save_catalog_cache(path: &Path, entries: &HashMap<String, CachedBook>) {
+    let Some(parent) = path.parent() else { return };
+    if fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let Ok(bytes) = serde_json::to_vec(entries) else {
+        return;
+    };
+    let temporary = path.with_extension("json.tmp");
+    if fs::write(&temporary, bytes).is_err() {
+        return;
+    }
+    // The catalog cache can be rebuilt, so a failed replace should not affect the library.
+    let _ = fs::remove_file(path);
+    let _ = fs::rename(temporary, path);
+}
+
 fn describe_entry(
     source: &BookSource,
     source_root: &Path,
     file: &BookFile,
-    quick_candidates: &mut HashMap<String, Vec<(PathBuf, String)>>,
+    cache_key: String,
+    cached: Option<CachedBook>,
     issues: &mut Vec<ScanIssue>,
 ) -> Option<CatalogEntry> {
     let absolute_path = source_root.join(&file.relative_path);
-    let quick = match quick_hash(&absolute_path) {
-        Ok(hash) => hash,
-        Err(error) => {
-            issues.push(ScanIssue {
-                relative_path: file.relative_path.clone(),
-                message: error.to_string(),
-            });
-            return None;
+    let (quick_fingerprint, content_id, metadata) = match cached {
+        Some(entry) if entry.schema_version == CATALOG_CACHE_VERSION => {
+            (entry.quick_fingerprint, entry.content_id, entry.metadata)
+        }
+        Some(entry) => (
+            entry.quick_fingerprint,
+            entry.content_id,
+            metadata::read(&absolute_path),
+        ),
+        None => {
+            let quick_fingerprint = match quick_hash(&absolute_path) {
+                Ok(hash) => hash,
+                Err(error) => {
+                    issues.push(ScanIssue {
+                        relative_path: file.relative_path.clone(),
+                        message: error.to_string(),
+                    });
+                    return None;
+                }
+            };
+            let metadata = metadata::read(&absolute_path);
+            (quick_fingerprint.clone(), quick_fingerprint, metadata)
         }
     };
-    let candidates = quick_candidates.entry(quick.clone()).or_default();
-    let content_id = match candidates
-        .iter()
-        .find(|(candidate, _)| same_content(candidate, &absolute_path).unwrap_or(false))
-    {
-        Some((_, id)) => id.clone(),
-        None => match full_hash(&absolute_path) {
-            Ok(id) => {
-                candidates.push((absolute_path.clone(), id.clone()));
-                id
-            }
-            Err(error) => {
-                issues.push(ScanIssue {
-                    relative_path: file.relative_path.clone(),
-                    message: error.to_string(),
-                });
-                return None;
-            }
-        },
+    let cache_record = CachedBook {
+        schema_version: CATALOG_CACHE_VERSION,
+        size_bytes: file.size_bytes,
+        modified_unix_nanos: file.modified_unix_nanos,
+        quick_fingerprint: quick_fingerprint.clone(),
+        content_id: content_id.clone(),
+        metadata: metadata.clone(),
     };
 
-    let metadata = metadata::read(&absolute_path);
     let title = nonempty(&metadata.title).unwrap_or_else(|| file.title.clone());
+    let title_number = parse_volume_hint(&title);
+    let file_number = parse_volume_hint(&file.title);
     let mut series = metadata
         .series
         .as_deref()
         .and_then(nonempty)
+        .or_else(|| file_number.as_ref().and_then(|(series, _)| series.clone()))
+        .or_else(|| title_number.as_ref().and_then(|(series, _)| series.clone()))
         .or_else(|| nonempty(&file.series));
     let is_at_root = file
         .relative_path
@@ -239,7 +350,7 @@ fn describe_entry(
     }
     let author = metadata.author.as_deref().and_then(nonempty);
     let format = file.extension.to_ascii_uppercase();
-    let content_kind = if is_comic(&file.extension) {
+    let content_kind = if is_comic(&file.extension) || is_manga_path(&file.relative_path) {
         "manga"
     } else if series.is_some() && file.extension == "epub" {
         "light_novel"
@@ -247,8 +358,25 @@ fn describe_entry(
         "book"
     }
     .to_owned();
-    let group_key = if content_kind == "manga" {
-        format!("manga:{}", normalize(series.as_deref().unwrap_or(&title)))
+    let volume_number = metadata
+        .volume_number
+        .as_deref()
+        .and_then(parse_number)
+        .or_else(|| {
+            (content_kind == "manga")
+                .then(|| metadata.number.as_deref().and_then(parse_number))
+                .flatten()
+        })
+        .or_else(|| title_number.map(|(_, number)| number))
+        .or_else(|| file_number.map(|(_, number)| number));
+    let series_group = content_kind == "manga"
+        || metadata.series_is_explicit
+        || volume_number.is_some()
+            && series
+                .as_deref()
+                .is_some_and(|value| !is_generic_folder(value));
+    let group_key = if series_group {
+        format!("series:{}", normalize(series.as_deref().unwrap_or(&title)))
     } else {
         format!(
             "book:{}:{}:{}",
@@ -265,7 +393,7 @@ fn describe_entry(
         .map_or(0, |duration| duration.as_secs());
     Some(CatalogEntry {
         group_key,
-        title: if content_kind == "manga" {
+        title: if series_group {
             series.clone().unwrap_or(title.clone())
         } else {
             title.clone()
@@ -274,7 +402,12 @@ fn describe_entry(
         author,
         format,
         content_kind,
+        volume_number,
         copy_title_key: normalize(&title),
+        fingerprint_path: absolute_path,
+        quick_fingerprint,
+        cache_key,
+        cache_record,
         copy: BookCopy {
             source_id: source.id.clone(),
             source_name: source.name.clone(),
@@ -283,6 +416,7 @@ fn describe_entry(
             size_bytes: file.size_bytes,
             modified_unix,
             content_id,
+            volume_number,
             progress: source_progress(source, file),
         },
     })
@@ -324,16 +458,28 @@ fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
         .into_iter()
         .map(|(key, mut group)| {
             group.sort_by(|left, right| {
-                left.copy
-                    .source_name
-                    .to_lowercase()
-                    .cmp(&right.copy.source_name.to_lowercase())
+                compare_volume(left.volume_number, right.volume_number)
+                    .then_with(|| {
+                        left.copy
+                            .source_name
+                            .to_lowercase()
+                            .cmp(&right.copy.source_name.to_lowercase())
+                    })
                     .then_with(|| left.copy.relative_path.cmp(&right.copy.relative_path))
             });
             let title = group[0].title.clone();
             let series = group[0].series.clone();
             let author = group[0].author.clone();
-            let content_kind = group[0].content_kind.clone();
+            let content_kind = if group.iter().any(|entry| entry.content_kind == "manga") {
+                "manga".to_owned()
+            } else if group
+                .iter()
+                .any(|entry| entry.content_kind == "light_novel")
+            {
+                "light_novel".to_owned()
+            } else {
+                "book".to_owned()
+            };
             let mut formats = BTreeSet::new();
             let mut size_bytes = 0;
             let mut titles: HashMap<String, BTreeSet<String>> = HashMap::new();
@@ -362,9 +508,12 @@ fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
                 copies.push(copy);
             }
             copies.sort_by(|left, right| {
-                left.source_name
-                    .to_lowercase()
-                    .cmp(&right.source_name.to_lowercase())
+                compare_volume(left.volume_number, right.volume_number)
+                    .then_with(|| {
+                        left.source_name
+                            .to_lowercase()
+                            .cmp(&right.source_name.to_lowercase())
+                    })
                     .then_with(|| left.relative_path.cmp(&right.relative_path))
             });
             let digest = Sha256::digest(key.as_bytes());
@@ -508,11 +657,172 @@ fn encode_query_component(value: &str) -> String {
 }
 
 fn normalize(value: &str) -> String {
-    value
-        .chars()
-        .filter(|character| character.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
+    let mut normalized = String::new();
+    for character in value.to_lowercase().chars() {
+        match character {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => normalized.push('a'),
+            'ç' => normalized.push('c'),
+            'è' | 'é' | 'ê' | 'ë' => normalized.push('e'),
+            'ì' | 'í' | 'î' | 'ï' => normalized.push('i'),
+            'ñ' => normalized.push('n'),
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => normalized.push('o'),
+            'ù' | 'ú' | 'û' | 'ü' => normalized.push('u'),
+            'ý' | 'ÿ' => normalized.push('y'),
+            'æ' => normalized.push_str("ae"),
+            'œ' => normalized.push_str("oe"),
+            value if value.is_alphanumeric() => normalized.push(value),
+            _ => {}
+        }
+    }
+    normalized
+}
+
+fn compare_volume(left: Option<f64>, right: Option<f64>) -> std::cmp::Ordering {
+    match (left, right) {
+        (Some(left), Some(right)) => left.total_cmp(&right),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    }
+}
+
+fn parse_number(value: &str) -> Option<f64> {
+    let value = value.trim().replace(',', ".");
+    let number = value.parse::<f64>().ok()?;
+    number.is_finite().then_some(number)
+}
+
+fn parse_volume_hint(title: &str) -> Option<(Option<String>, f64)> {
+    let normalized_title = normalize(title);
+    if [
+        "horsserie",
+        "horssérie",
+        "special",
+        "spécial",
+        "extra",
+        "artbook",
+        "guide",
+    ]
+    .iter()
+    .any(|marker| normalized_title.contains(marker))
+    {
+        return None;
+    }
+    let lower = title.to_ascii_lowercase();
+    const MARKERS: &[&str] = &[
+        "chapter", "chapitre", "episode", "volume", "numéro", "numero", "issue", "nº", "n°", "no.",
+        "vol.", "tome", "chap.", "ep.", "chap", "vol", "ep", "ch.", "t.", "ch", "t", "v",
+    ];
+    for (index, _) in lower.match_indices(|character: char| character.is_ascii_alphanumeric()) {
+        for marker in MARKERS {
+            if !lower[index..].starts_with(marker) {
+                continue;
+            }
+            if index > 0
+                && title[..index]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphanumeric)
+            {
+                continue;
+            }
+            let mut cursor = index + marker.len();
+            let rest = &title[cursor..];
+            cursor += rest
+                .char_indices()
+                .take_while(|(_, character)| {
+                    character.is_whitespace()
+                        || matches!(character, '.' | '#' | ':' | '_' | '-' | '°' | 'º')
+                })
+                .map(|(_, character)| character.len_utf8())
+                .sum::<usize>();
+            let Some(end) = numeric_end(&title[cursor..]) else {
+                continue;
+            };
+            let Some(number) = parse_number(&title[cursor..cursor + end]) else {
+                continue;
+            };
+            let series = title[..index]
+                .trim_matches(|character: char| {
+                    character.is_whitespace()
+                        || matches!(
+                            character,
+                            '-' | '_' | '.' | '#' | ':' | '[' | ']' | '(' | ')'
+                        )
+                })
+                .trim();
+            return Some(((!series.is_empty()).then(|| series.to_owned()), number));
+        }
+    }
+
+    for (index, character) in title.char_indices() {
+        if !character.is_ascii_digit()
+            || (index > 0
+                && title[..index]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphanumeric))
+        {
+            continue;
+        }
+        let Some(end) = numeric_end(&title[index..]) else {
+            continue;
+        };
+        let after = title[index + end..].trim_start_matches(|character: char| {
+            character.is_whitespace() || matches!(character, ']' | ')')
+        });
+        if !after.is_empty() && !after.starts_with('-') {
+            continue;
+        }
+        let prefix = title[..index]
+            .trim_matches(|character: char| {
+                character.is_whitespace()
+                    || matches!(
+                        character,
+                        '-' | '_' | '.' | '#' | ':' | '[' | ']' | '(' | ')'
+                    )
+            })
+            .trim();
+        if prefix.is_empty() {
+            continue;
+        }
+        if let Some(number) = parse_number(&title[index..index + end]) {
+            return Some((Some(prefix.to_owned()), number));
+        }
+    }
+    None
+}
+
+fn numeric_end(value: &str) -> Option<usize> {
+    let mut end = 0;
+    let mut decimal = false;
+    for (index, character) in value.char_indices() {
+        if character.is_ascii_digit() {
+            end = index + character.len_utf8();
+        } else if matches!(character, '.' | ',') && !decimal && end > 0 {
+            decimal = true;
+            end = index + character.len_utf8();
+        } else {
+            break;
+        }
+    }
+    (end > 0 && !matches!(value.as_bytes().get(end.wrapping_sub(1)), Some(b'.' | b',')))
+        .then_some(end)
+}
+
+fn is_generic_folder(value: &str) -> bool {
+    matches!(
+        normalize(value).as_str(),
+        "bibliotheque"
+            | "livres"
+            | "mangas"
+            | "manga"
+            | "romans"
+            | "documents"
+            | "lightnovels"
+            | "bdetcomics"
+            | "webtoons"
+    )
 }
 
 fn nonempty(value: &str) -> Option<String> {
@@ -524,6 +834,15 @@ fn is_comic(extension: &str) -> bool {
     matches!(extension, "cbz" | "cbr" | "cb7" | "zip")
 }
 
+fn is_manga_path(path: &Path) -> bool {
+    path.components().any(|component| {
+        matches!(
+            normalize(&component.as_os_str().to_string_lossy()).as_str(),
+            "manga" | "mangas" | "bdetcomics" | "webtoons" | "rakuyomi" | "suwayomi"
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{build, CatalogItem};
@@ -531,8 +850,11 @@ mod tests {
     use crate::library::fingerprint::{quick_hash, same_content};
     use crate::library::{LibraryRoot, RootKind};
     use std::fs;
+    use std::io::Write;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
 
     static NEXT_TEMP_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -561,6 +883,69 @@ mod tests {
             path,
             kind: RootKind::External,
         }
+    }
+
+    fn write_epub(path: &PathBuf, title: &str) {
+        let mut archive = ZipWriter::new(fs::File::create(path).unwrap());
+        archive
+            .start_file("META-INF/container.xml", SimpleFileOptions::default())
+            .unwrap();
+        archive
+            .write_all(br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#)
+            .unwrap();
+        archive
+            .start_file("OEBPS/content.opf", SimpleFileOptions::default())
+            .unwrap();
+        write!(
+            archive,
+            "<package xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><metadata><dc:title>{title}</dc:title></metadata></package>"
+        )
+        .unwrap();
+        archive.finish().unwrap();
+    }
+
+    fn write_epub_series(path: &PathBuf, title: &str, series: &str, volume: &str) {
+        let mut archive = ZipWriter::new(fs::File::create(path).unwrap());
+        archive
+            .start_file("META-INF/container.xml", SimpleFileOptions::default())
+            .unwrap();
+        archive
+            .write_all(br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#)
+            .unwrap();
+        archive
+            .start_file("OEBPS/content.opf", SimpleFileOptions::default())
+            .unwrap();
+        write!(
+            archive,
+            "<package xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><metadata><dc:title>{title}</dc:title><meta name=\"calibre:series\" content=\"{series}\"/><meta name=\"calibre:series_index\" content=\"{volume}\"/></metadata></package>"
+        )
+        .unwrap();
+        archive.finish().unwrap();
+    }
+
+    fn write_epub_series_author(
+        path: &PathBuf,
+        title: &str,
+        series: &str,
+        volume: &str,
+        author: &str,
+    ) {
+        let mut archive = ZipWriter::new(fs::File::create(path).unwrap());
+        archive
+            .start_file("META-INF/container.xml", SimpleFileOptions::default())
+            .unwrap();
+        archive
+            .write_all(br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#)
+            .unwrap();
+        archive
+            .start_file("OEBPS/content.opf", SimpleFileOptions::default())
+            .unwrap();
+        write!(
+            archive,
+            "<package xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><metadata><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><meta name=\"calibre:series\" content=\"{series}\"/><meta name=\"calibre:series_index\" content=\"{volume}\"/></metadata></package>"
+        )
+        .unwrap();
+        archive.finish().unwrap();
     }
 
     #[test]
@@ -605,6 +990,224 @@ mod tests {
 
         assert_eq!(catalog.items.len(), 2);
         assert_ne!(catalog.items[0].series, catalog.items[1].series);
+    }
+
+    #[test]
+    fn groups_series_names_with_precomposed_and_decomposed_accents() {
+        let temp = TempDir::new();
+        let first = temp.0.join("source-one/Détective Conan");
+        let second = temp.0.join("source-two/De\u{301}tective Conan");
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+        fs::write(first.join("Tome 1.cbz"), b"volume one").unwrap();
+        fs::write(second.join("Tome 2.cbz"), b"volume two").unwrap();
+        let config = AppConfig {
+            library_roots: vec![
+                root(temp.0.join("source-one")),
+                root(temp.0.join("source-two")),
+            ],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].copies.len(), 2);
+    }
+
+    #[test]
+    fn groups_numbered_book_files_as_one_series_work() {
+        let temp = TempDir::new();
+        let root_path = temp.0.join("Library");
+        let series = root_path.join("Romans/Chair de poule");
+        fs::create_dir_all(&series).unwrap();
+        for (filename, title) in [
+            ("Chair de poule - T10 - La colo.epub", "La colo de la peur"),
+            ("Chair de poule - T2 - La nuit.epub", "La nuit des pantins"),
+            (
+                "Chair de poule - T1 - La malédiction.epub",
+                "La malédiction",
+            ),
+        ] {
+            write_epub(&series.join(filename), title);
+        }
+        let config = AppConfig {
+            library_roots: vec![root(root_path)],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].title, "Chair de poule");
+        assert_eq!(catalog.items[0].copies.len(), 3);
+        assert_eq!(
+            catalog.items[0]
+                .copies
+                .iter()
+                .map(|copy| copy.volume_number.unwrap())
+                .collect::<Vec<_>>(),
+            [1.0, 2.0, 10.0]
+        );
+        assert!(catalog.items[0]
+            .cover_url
+            .as_deref()
+            .unwrap()
+            .contains("T1%20"));
+    }
+
+    #[test]
+    fn groups_series_names_with_issue_and_bracket_number_styles() {
+        let temp = TempDir::new();
+        let root_path = temp.0.join("Library");
+        let series = root_path.join("Romans/Chair de poule");
+        fs::create_dir_all(&series).unwrap();
+        for title in [
+            "Chair de Poule 07- Baignade interdite.epub",
+            "Chair de poule [14] - Le Pantin Maléfique.epub",
+            "Chair de poule - N° 38 - Des appels monstrueux.epub",
+        ] {
+            fs::write(series.join(title), title.as_bytes()).unwrap();
+        }
+        let config = AppConfig {
+            library_roots: vec![root(root_path)],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(super::normalize(&catalog.items[0].title), "chairdepoule");
+        assert_eq!(
+            catalog.items[0]
+                .copies
+                .iter()
+                .map(|copy| copy.volume_number.unwrap())
+                .collect::<Vec<_>>(),
+            [7.0, 14.0, 38.0]
+        );
+    }
+
+    #[test]
+    fn keeps_hors_series_out_of_the_numbered_volume_group() {
+        let temp = TempDir::new();
+        let root_path = temp.0.join("Library");
+        let series = root_path.join("Romans/Chair de poule");
+        fs::create_dir_all(&series).unwrap();
+        fs::write(
+            series.join("Chair de poule - T001 - Tome régulier.epub"),
+            b"regular volume",
+        )
+        .unwrap();
+        fs::write(
+            series.join("Chair de poule Hors-série T001.epub"),
+            b"special volume",
+        )
+        .unwrap();
+        let config = AppConfig {
+            library_roots: vec![root(root_path)],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+
+        assert_eq!(catalog.items.len(), 2);
+        assert_eq!(
+            catalog
+                .items
+                .iter()
+                .filter(|item| item.title == "Chair de poule")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn groups_epubs_from_explicit_series_metadata() {
+        let temp = TempDir::new();
+        let root_path = temp.0.join("Library");
+        let folder = root_path.join("Romans");
+        fs::create_dir_all(&folder).unwrap();
+        write_epub_series(
+            &folder.join("Premier.epub"),
+            "La maison",
+            "Chair de poule",
+            "1",
+        );
+        write_epub_series(
+            &folder.join("Second.epub"),
+            "Le masque",
+            "Chair de poule",
+            "2",
+        );
+        let config = AppConfig {
+            library_roots: vec![root(root_path)],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].title, "Chair de poule");
+        assert_eq!(
+            catalog.items[0]
+                .copies
+                .iter()
+                .map(|copy| copy.volume_number.unwrap())
+                .collect::<Vec<_>>(),
+            [1.0, 2.0]
+        );
+    }
+
+    #[test]
+    fn explicit_series_groups_volumes_with_different_author_metadata() {
+        let temp = TempDir::new();
+        let root_path = temp.0.join("Library");
+        let folder = root_path.join("Romans/Chair de poule");
+        fs::create_dir_all(&folder).unwrap();
+        write_epub_series_author(
+            &folder.join("Premier.epub"),
+            "La maison",
+            "Chair de poule",
+            "1",
+            "R. L. Stine",
+        );
+        write_epub_series_author(
+            &folder.join("Second.epub"),
+            "Le masque",
+            "Chair de poule",
+            "2",
+            "Robert Stine",
+        );
+        let config = AppConfig {
+            library_roots: vec![root(root_path)],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].copies.len(), 2);
+    }
+
+    #[test]
+    fn groups_mixed_comic_and_pdf_volumes_together() {
+        let temp = TempDir::new();
+        let root_path = temp.0.join("Library");
+        let series = root_path.join("Mangas/Detective Conan");
+        fs::create_dir_all(&series).unwrap();
+        fs::write(series.join("Detective Conan - T005.cbz"), b"comic").unwrap();
+        fs::write(series.join("Detective Conan - T006.pdf"), b"pdf volume").unwrap();
+        let config = AppConfig {
+            library_roots: vec![root(root_path)],
+            vivlio_path: None,
+        };
+
+        let catalog = build(&config, None);
+
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].copies.len(), 2);
+        assert_eq!(catalog.items[0].content_kind, "manga");
     }
 
     #[test]

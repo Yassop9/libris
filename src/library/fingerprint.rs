@@ -23,6 +23,7 @@ pub fn quick_hash(path: &Path) -> io::Result<String> {
 }
 
 /// Confirms matching quick hashes by comparing the complete SHA-256 digest.
+#[cfg(test)]
 pub fn same_content(left: &Path, right: &Path) -> io::Result<bool> {
     if quick_hash(left)? != quick_hash(right)? {
         return Ok(false);

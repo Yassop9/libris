@@ -103,6 +103,41 @@ mod tests {
             .unwrap()
             .is_none());
     }
+
+    #[test]
+    fn adjacent_local_cover_takes_priority_over_archive_contents() {
+        let temp = TempDir::new();
+        let root = temp.0.join("library");
+        let cache = temp.0.join("cache");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("book.epub"), b"not an epub").unwrap();
+        fs::write(root.join("book.jpg"), b"local cover image").unwrap();
+
+        let cover = extract(&root, Path::new("book.epub"), &cache)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(cover.mime_type, "image/jpeg");
+        assert_eq!(fs::read(cover.path).unwrap(), b"local cover image");
+    }
+
+    #[test]
+    fn book_named_cover_precedes_a_generic_folder_cover() {
+        let temp = TempDir::new();
+        let root = temp.0.join("library");
+        let cache = temp.0.join("cache");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("book.epub"), b"not an epub").unwrap();
+        fs::write(root.join("book.png"), b"book-specific image").unwrap();
+        fs::write(root.join("cover.jpg"), b"generic folder image").unwrap();
+
+        let cover = extract(&root, Path::new("book.epub"), &cache)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(cover.mime_type, "image/png");
+        assert_eq!(fs::read(cover.path).unwrap(), b"book-specific image");
+    }
 }
 use super::fingerprint::full_hash;
 use quick_xml::events::{BytesStart, Event};
@@ -160,6 +195,10 @@ pub fn extract(
         .unwrap_or_default()
         .to_ascii_lowercase();
 
+    if let Some(cover) = adjacent_cover(&book_path, cache)? {
+        return Ok(Some(cover));
+    }
+
     if extension == "pdf" {
         return pdf_cover(&book_path, cache);
     }
@@ -172,6 +211,36 @@ pub fn extract(
     };
     let content_id = full_hash(&book_path)?;
     store_cover(cache, &content_id, &mime_type, &bytes).map(Some)
+}
+
+fn adjacent_cover(book: &Path, cache: &Path) -> Result<Option<CachedCover>, CoverError> {
+    const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "avif"];
+    let parent = book.parent().unwrap_or_else(|| Path::new(""));
+    let candidates = IMAGE_EXTENSIONS
+        .iter()
+        .map(|extension| book.with_extension(extension))
+        .chain(IMAGE_EXTENSIONS.iter().flat_map(|extension| {
+            [
+                parent.join(format!("cover.{extension}")),
+                parent.join(format!("Cover.{extension}")),
+            ]
+        }));
+    for candidate in candidates {
+        if !candidate.is_file() {
+            continue;
+        }
+        let metadata = fs::metadata(&candidate)?;
+        if metadata.len() > MAX_COVER_BYTES {
+            continue;
+        }
+        let bytes = fs::read(&candidate)?;
+        let Some(mime_type) = image_mime(&candidate.to_string_lossy()) else {
+            continue;
+        };
+        let content_id = full_hash(&candidate)?;
+        return store_cover(cache, &content_id, &mime_type, &bytes).map(Some);
+    }
+    Ok(None)
 }
 
 pub(crate) fn canonical_book_path(
@@ -190,8 +259,22 @@ pub(crate) fn canonical_book_path(
         return Err(CoverError::UnsafePath);
     }
     let root = root.canonicalize()?;
-    let book = root.join(relative_path).canonicalize()?;
-    if !book.starts_with(&root) || !book.is_file() {
+    let mut candidate = root.clone();
+    let components: Vec<_> = relative_path.components().collect();
+    for (index, component) in components.iter().enumerate() {
+        candidate.push(component.as_os_str());
+        let link_metadata = fs::symlink_metadata(&candidate)?;
+        if link_metadata.file_type().is_symlink() {
+            let target = fs::metadata(&candidate)?;
+            if index + 1 == components.len() || !target.is_dir() {
+                return Err(CoverError::UnsafePath);
+            }
+        } else if index + 1 < components.len() && !link_metadata.is_dir() {
+            return Err(CoverError::UnsafePath);
+        }
+    }
+    let book = candidate.canonicalize()?;
+    if !book.is_file() {
         return Err(CoverError::UnsafePath);
     }
     Ok(book)
@@ -515,11 +598,15 @@ fn pdf_cover(path: &Path, cache: &Path) -> Result<Option<CachedCover>, CoverErro
     let temporary_dir = cache.join(format!("pdf-{}-{nonce}", std::process::id()));
     fs::create_dir_all(&temporary_dir)?;
     let thumbnail = crate::platform::pdf_thumbnail(path, &temporary_dir);
+    let bytes = match thumbnail {
+        Ok(Some(thumbnail)) => fs::read(thumbnail).map(Some),
+        Ok(None) => Ok(None),
+        Err(error) => Err(error),
+    };
     let _ = fs::remove_dir_all(&temporary_dir);
-    let Some(thumbnail) = thumbnail? else {
+    let Some(bytes) = bytes? else {
         return Ok(None);
     };
-    let bytes = fs::read(thumbnail)?;
     if bytes.len() as u64 > MAX_COVER_BYTES {
         return Ok(None);
     }

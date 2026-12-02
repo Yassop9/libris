@@ -1,15 +1,20 @@
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
+use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use zip::ZipArchive;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BookMetadata {
     pub title: String,
     pub author: Option<String>,
     pub series: Option<String>,
+    pub series_is_explicit: bool,
+    pub volume_number: Option<String>,
+    pub number: Option<String>,
 }
 
 pub fn read(path: &Path) -> BookMetadata {
@@ -26,6 +31,9 @@ pub fn read(path: &Path) -> BookMetadata {
             .and_then(|name| name.to_str())
             .filter(|name| !name.is_empty())
             .map(str::to_owned),
+        series_is_explicit: false,
+        volume_number: None,
+        number: None,
     };
 
     let metadata = match path.extension().and_then(|extension| extension.to_str()) {
@@ -48,6 +56,21 @@ fn merge(mut fallback: BookMetadata, metadata: BookMetadata) -> BookMetadata {
     fallback.author = metadata.author.filter(|value| !value.trim().is_empty());
     if let Some(series) = metadata.series.filter(|value| !value.trim().is_empty()) {
         fallback.series = Some(series);
+        fallback.series_is_explicit = true;
+    }
+    if metadata
+        .volume_number
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
+        fallback.volume_number = metadata.volume_number;
+    }
+    if metadata
+        .number
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
+        fallback.number = metadata.number;
     }
     fallback
 }
@@ -107,27 +130,40 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
                     b"title" => Some("title"),
                     b"creator" | b"writer" => Some("author"),
                     b"series" => Some("series"),
+                    b"volume" => Some("volume_number"),
+                    b"number" => Some("number"),
                     b"meta" if epub => {
                         if let Some(key) = attribute(&event, "name", reader.decoder()) {
-                            if key == "calibre:series" {
-                                metadata.series = attribute(&event, "content", reader.decoder());
+                            match key.as_str() {
+                                "calibre:series" => {
+                                    metadata.series =
+                                        attribute(&event, "content", reader.decoder());
+                                }
+                                "calibre:series_index" => {
+                                    metadata.volume_number =
+                                        attribute(&event, "content", reader.decoder());
+                                }
+                                _ => {}
                             }
                         }
-                        if attribute(&event, "property", reader.decoder()).as_deref()
-                            == Some("belongs-to-collection")
-                        {
-                            Some("series")
-                        } else {
-                            None
+                        match attribute(&event, "property", reader.decoder()).as_deref() {
+                            Some("belongs-to-collection") => Some("series"),
+                            Some("group-position") => Some("volume_number"),
+                            _ => None,
                         }
                     }
                     _ => None,
                 };
             }
             Ok(Event::Empty(event)) if epub && event.local_name().as_ref() == b"meta" => {
-                if attribute(&event, "name", reader.decoder()).as_deref() == Some("calibre:series")
-                {
-                    metadata.series = attribute(&event, "content", reader.decoder());
+                match attribute(&event, "name", reader.decoder()).as_deref() {
+                    Some("calibre:series") => {
+                        metadata.series = attribute(&event, "content", reader.decoder());
+                    }
+                    Some("calibre:series_index") => {
+                        metadata.volume_number = attribute(&event, "content", reader.decoder());
+                    }
+                    _ => {}
                 }
             }
             Ok(Event::Text(event)) => {
@@ -142,6 +178,8 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
                             "title" => metadata.title = value,
                             "author" => metadata.author = Some(value),
                             "series" => metadata.series = Some(value),
+                            "volume_number" => metadata.volume_number = Some(value),
+                            "number" => metadata.number = Some(value),
                             _ => {}
                         }
                     }
@@ -240,6 +278,50 @@ mod tests {
         assert_eq!(metadata.title, "Volume 1");
         assert_eq!(metadata.author.as_deref(), Some("Uketsu"));
         assert_eq!(metadata.series.as_deref(), Some("Strange Buildings"));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn reads_comicinfo_volume_and_marks_the_series_as_explicit() {
+        let path = temp_file("cbz");
+        write_archive(
+            &path,
+            &[(
+                "ComicInfo.xml",
+                "<ComicInfo><Series>Chair de poule</Series><Volume>2</Volume></ComicInfo>",
+            )],
+        );
+
+        let metadata = serde_json::to_value(read(&path)).unwrap();
+
+        assert_eq!(metadata["series"], "Chair de poule");
+        assert_eq!(metadata["volume_number"], "2");
+        assert_eq!(metadata["series_is_explicit"], true);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn reads_epub3_collection_and_position() {
+        let path = temp_file("epub");
+        write_archive(
+            &path,
+            &[
+                (
+                    "META-INF/container.xml",
+                    r#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#,
+                ),
+                (
+                    "OEBPS/content.opf",
+                    r#"<package><metadata><meta property="belongs-to-collection">Chair de poule</meta><meta property="group-position">2</meta></metadata></package>"#,
+                ),
+            ],
+        );
+
+        let metadata = serde_json::to_value(read(&path)).unwrap();
+
+        assert_eq!(metadata["series"], "Chair de poule");
+        assert_eq!(metadata["volume_number"], "2");
+        assert_eq!(metadata["series_is_explicit"], true);
         fs::remove_file(path).unwrap();
     }
 }

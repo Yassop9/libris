@@ -484,4 +484,20 @@ mod cover_route_tests {
         );
         fs::remove_dir_all(temp).unwrap();
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn cover_route_accepts_books_inside_a_linked_library_directory() {
+        let temp = temp_dir();
+        let root = temp.join("library");
+        let volume = temp.join("volume");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&volume).unwrap();
+        fs::write(volume.join("book.epub"), b"book").unwrap();
+        std::os::unix::fs::symlink(&volume, root.join("Livres")).unwrap();
+
+        assert!(resolve_cover_path(&root, Path::new("Livres/book.epub")).is_ok());
+
+        fs::remove_dir_all(temp).unwrap();
+    }
 }

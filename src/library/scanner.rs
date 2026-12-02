@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -17,6 +18,8 @@ pub struct BookFile {
     pub extension: String,
     pub size_bytes: u64,
     pub modified_unix: u64,
+    #[serde(skip)]
+    pub modified_unix_nanos: u128,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -41,7 +44,7 @@ pub fn scan_directory(root: &Path) -> io::Result<ScanResult> {
     }
 
     let mut result = ScanResult::default();
-    visit(&root, &root, &mut result);
+    visit(&root, &root, &mut result, &mut HashSet::new());
     result.files.sort_by(|left, right| {
         left.relative_path
             .to_string_lossy()
@@ -51,7 +54,17 @@ pub fn scan_directory(root: &Path) -> io::Result<ScanResult> {
     Ok(result)
 }
 
-fn visit(root: &Path, directory: &Path, result: &mut ScanResult) {
+fn visit(root: &Path, directory: &Path, result: &mut ScanResult, visited: &mut HashSet<PathBuf>) {
+    let canonical = match directory.canonicalize() {
+        Ok(path) => path,
+        Err(error) => {
+            result.issues.push(issue(root, directory, error));
+            return;
+        }
+    };
+    if !visited.insert(canonical) {
+        return;
+    }
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) => {
@@ -81,17 +94,26 @@ fn visit(root: &Path, directory: &Path, result: &mut ScanResult) {
                 continue;
             }
         };
-        if kind.is_symlink() {
-            continue;
-        }
-        if kind.is_dir() {
+        let is_symlink = kind.is_symlink();
+        let is_directory = if is_symlink {
+            match fs::metadata(&path) {
+                Ok(metadata) => metadata.is_dir(),
+                Err(error) => {
+                    result.issues.push(issue(root, &path, error));
+                    continue;
+                }
+            }
+        } else {
+            kind.is_dir()
+        };
+        if is_directory {
             if name.to_string_lossy().to_lowercase().ends_with(".sdr") {
                 continue;
             }
-            visit(root, &path, result);
+            visit(root, &path, result, visited);
             continue;
         }
-        if !kind.is_file() || !is_book_file(&path) {
+        if is_symlink || !kind.is_file() || !is_book_file(&path) {
             continue;
         }
 
@@ -122,11 +144,12 @@ fn describe_file(root: &Path, path: &Path) -> io::Result<BookFile> {
         .and_then(OsStr::to_str)
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let modified_unix = metadata
+    let modified = metadata
         .modified()
         .ok()
-        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |duration| duration.as_secs());
+        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok());
+    let modified_unix = modified.map_or(0, |duration| duration.as_secs());
+    let modified_unix_nanos = modified.map_or(0, |duration| duration.as_nanos());
 
     Ok(BookFile {
         relative_path,
@@ -135,6 +158,7 @@ fn describe_file(root: &Path, path: &Path) -> io::Result<BookFile> {
         extension,
         size_bytes: metadata.len(),
         modified_unix,
+        modified_unix_nanos,
     })
 }
 
@@ -220,6 +244,42 @@ mod tests {
         assert_eq!(
             scan_directory(&file).unwrap_err().kind(),
             std::io::ErrorKind::NotADirectory
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_directory_follows_library_directory_links_without_cycles() {
+        use std::os::unix::fs::symlink;
+
+        let temp = TempDir::new();
+        let root = temp.0.join("Mangas");
+        let volume = temp.0.join("volume");
+        fs::create_dir_all(root.join("Direct")).unwrap();
+        fs::create_dir_all(volume.join("Romans/Chair de poule")).unwrap();
+        fs::write(volume.join("Romans/Chair de poule/Tome 2.epub"), b"book").unwrap();
+        fs::write(volume.join("linked-book.epub"), b"book link").unwrap();
+        symlink(&volume, root.join("Livres")).unwrap();
+        symlink(
+            volume.join("linked-book.epub"),
+            root.join("linked-book.epub"),
+        )
+        .unwrap();
+        symlink(&root, volume.join("Romans/Chair de poule/retour")).unwrap();
+
+        let scan = scan_directory(&root).unwrap();
+        let paths: Vec<_> = scan
+            .files
+            .iter()
+            .map(|file| file.relative_path.clone())
+            .collect();
+
+        assert_eq!(
+            paths,
+            [
+                PathBuf::from("Livres/linked-book.epub"),
+                PathBuf::from("Livres/Romans/Chair de poule/Tome 2.epub")
+            ]
         );
     }
 }
