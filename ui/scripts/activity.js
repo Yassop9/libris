@@ -1,10 +1,10 @@
 import { apiGet, escapeHtml, formatRelative } from "./api.js";
 
-const BADGE = { "réussi": "success-pill", partiel: "muted-pill", "échec": "danger-pill" };
+const BADGE = { "réussi": "badge-success", partiel: "badge-warning", "échec": "badge-danger" };
 
 function entryRow(entry) {
   const details = entry.details || [];
-  const badge = `<span class="status-pill ${BADGE[entry.status] || "muted-pill"}">${escapeHtml(entry.status)}</span>`;
+  const badge = `<span class="badge ${BADGE[entry.status] || "badge-muted"}">${escapeHtml(entry.status)}</span>`;
   const head = `<strong>${escapeHtml(entry.title)}</strong><small>${escapeHtml(formatRelative(entry.time))}</small>${badge}`;
   if (!details.length) return `<div class="journal-entry"><div class="journal-head">${head}</div></div>`;
   const rows = details
@@ -20,7 +20,7 @@ export async function initializeActivity() {
     const { entries = [] } = await apiGet("/api/journal?limit=200");
     root.innerHTML = entries.length
       ? entries.map(entryRow).join("")
-      : `<div class="empty-state">Aucune opération enregistrée pour l’instant.</div>`;
+      : `<p class="page-intro">Aucune opération enregistrée pour l’instant.</p>`;
   } catch (error) {
     root.innerHTML = `<div class="empty-state"><strong>Journal indisponible</strong><p>${escapeHtml(error.message)}</p></div>`;
   }

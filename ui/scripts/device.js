@@ -24,39 +24,74 @@ export async function refreshDeviceSummary() {
   }
 }
 
-export async function initializeDevicePage() {
-  const overview = document.querySelector("#device-overview");
-  const list = document.querySelector("#device-books");
-  const refresh = document.querySelector("[data-refresh-device]");
-  if (!overview || !list) return;
+const ROW_CAP = 200;
+const norm = (text) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const topFolder = (path) => (path.includes("/") ? path.split("/")[0] : "Racine");
+const parentPath = (path) => path.split("/").slice(0, -1).join("/");
 
-  const render = async () => {
-    overview.innerHTML = `<div class="empty-state">Lecture de la liseuse…</div>`;
-    list.innerHTML = "";
-    try {
-      const [device, inventory] = await Promise.all([
-        apiGet("/api/device"),
-        apiGet("/api/library"),
-      ]);
-      const source = inventory.roots.find((root) => root.root.kind === "vivlio");
-      const files = source?.files || [];
-      overview.innerHTML = device.connected
-        ? `<div class="device-copy"><div class="device-status"><span class="status-dot online"></span> Connectée</div><h2>${escapeHtml(device.name || "Vivlio")}</h2><p>${escapeHtml(device.path)}</p><p>${files.length.toLocaleString("fr-FR")} livres détectés dans Livres/</p></div><div class="device-space"><strong>${device.free_bytes == null ? "—" : formatSize(device.free_bytes)}</strong><span>espace disponible</span>${device.total_bytes == null ? "" : `<small>sur ${formatSize(device.total_bytes)}</small>`}</div>`
-        : `<div class="empty-state"><strong>Vivlio non détectée</strong><p>Branche-la en USB ou choisis son dossier dans Paramètres.</p><a class="text-link" href="#settings" data-page="settings">Ouvrir les paramètres</a></div>`;
-      list.innerHTML = files.length
-        ? files
-            .slice(0, 100)
-            .map((file) => `<div><span class="file-type">${escapeHtml(file.extension.toUpperCase())}</span><span><strong>${escapeHtml(file.title)}</strong><small>${escapeHtml(file.series)} · ${escapeHtml(file.relative_path)}</small></span><span class="file-size">${formatSize(file.size_bytes)}</span></div>`)
-            .join("")
-        : `<div class="empty-state"><p>Aucun livre trouvé dans Livres/.</p></div>`;
-      if (files.length > 100) list.insertAdjacentHTML("beforeend", `<div><small>${(files.length - 100).toLocaleString("fr-FR")} autres fichiers sont visibles dans Bibliothèque.</small></div>`);
-    } catch (error) {
-      overview.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
+function fileRow(file) {
+  const folder = parentPath(file.relative_path);
+  return `<div><span class="file-type">${escapeHtml(file.extension.toUpperCase())}</span><span><strong>${escapeHtml(file.title)}</strong>${folder ? `<small>${escapeHtml(folder)}</small>` : ""}</span><span class="file-size">${formatSize(file.size_bytes)}</span></div>`;
+}
+
+// Groups are <details>; rows are only built when a group is opened.
+function mountFiles(files) {
+  const fold = document.querySelector("#device-files");
+  const box = document.querySelector("#device-books");
+  const query = document.querySelector("#device-files-query");
+  document.querySelector("#device-files-count").textContent = files.length.toLocaleString("fr-FR");
+  const paint = () => {
+    const needle = norm(query.value.trim());
+    const groups = new Map();
+    for (const file of files) {
+      if (needle && !norm(`${file.title} ${file.relative_path}`).includes(needle)) continue;
+      const key = topFolder(file.relative_path);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(file);
+    }
+    if (!groups.size) {
+      box.innerHTML = `<div class="empty-state"><p>${files.length ? "Aucun fichier ne correspond." : "Aucun livre trouvé dans Livres/."}</p></div>`;
+      return;
+    }
+    const sorted = [...groups].sort((x, y) => x[0].localeCompare(y[0], "fr"));
+    box.innerHTML = "";
+    for (const [name, items] of sorted) {
+      const group = document.createElement("details");
+      group.className = "files-group";
+      group.innerHTML = `<summary><strong>${escapeHtml(name)}</strong><span class="badge badge-muted">${items.length.toLocaleString("fr-FR")}</span></summary><div class="file-list"></div>`;
+      const fill = () => {
+        const list = group.querySelector(".file-list");
+        if (list.childElementCount) return;
+        list.innerHTML = items.slice(0, ROW_CAP).map(fileRow).join("")
+          + (items.length > ROW_CAP ? `<div><small>${(items.length - ROW_CAP).toLocaleString("fr-FR")} autres : affine la recherche.</small></div>` : "");
+      };
+      group.addEventListener("toggle", () => group.open && fill());
+      box.append(group);
+      if (needle && sorted.length <= 3) group.open = true;
     }
   };
+  let timer;
+  query.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(paint, 150); });
+  fold.addEventListener("toggle", () => { if (fold.open && !box.childElementCount) paint(); }, { once: false });
+}
 
-  refresh?.addEventListener("click", () => { render(); renderPlugins(); });
-  await render();
+export async function initializeDevicePage() {
+  const overview = document.querySelector("#device-overview");
+  if (!overview) return;
+  overview.innerHTML = `<div class="empty-state">Lecture de la liseuse…</div>`;
+  try {
+    const [device, inventory] = await Promise.all([apiGet("/api/device"), apiGet("/api/library")]);
+    const files = inventory.roots.find((root) => root.root.kind === "vivlio")?.files || [];
+    if (device.connected) {
+      const used = device.total_bytes && device.free_bytes != null ? Math.max(0, 100 - (device.free_bytes / device.total_bytes) * 100) : 0;
+      overview.innerHTML = `<div class="device-copy"><div class="device-status"><span class="status-dot online"></span> Connectée</div><h2>${escapeHtml(device.name || "Vivlio")}</h2><p>${files.length.toLocaleString("fr-FR")} livres dans Livres/</p></div><div class="device-space"><strong>${device.free_bytes == null ? "—" : formatSize(device.free_bytes)}</strong><span>libres${device.total_bytes == null ? "" : ` sur ${formatSize(device.total_bytes)}`}</span><div class="storage-track" role="img" aria-label="${Math.round(used)} % utilisés"><span style="width:${used}%"></span></div></div>`;
+    } else {
+      overview.innerHTML = `<div class="empty-state"><strong>Vivlio non détectée</strong><p>Branche-la en USB ou choisis son dossier dans Paramètres.</p><a class="text-link" href="#settings" data-page="settings">Ouvrir les paramètres</a></div>`;
+    }
+    mountFiles(files);
+  } catch (error) {
+    overview.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
+  }
   await renderPlugins();
 }
 
@@ -64,7 +99,7 @@ const shorten = (text = "", max = 90) => (text.length > max ? `${text.slice(0, m
 const pluginKey = (name) => name.replace(/\.koplugin$/, "");
 
 function pluginRow({ title, version, description, enabled, actions = "" }) {
-  const badge = enabled == null ? "" : `<span class="status-pill ${enabled ? "success-pill" : "muted-pill"}">${enabled ? "Activée" : "Désactivée"}</span>`;
+  const badge = enabled == null ? "" : `<span class="badge ${enabled ? "badge-success" : "badge-muted"}">${enabled ? "Activée" : "Désactivée"}</span>`;
   return `<div class="plugin-row"><span><strong>${escapeHtml(title)}${version ? ` <small>v${escapeHtml(version)}</small>` : ""}</strong><small>${escapeHtml(shorten(description))}</small></span><div class="plugin-actions">${badge}${actions}</div></div>`;
 }
 
