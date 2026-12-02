@@ -15,6 +15,10 @@ pub struct BookMetadata {
     pub series_is_explicit: bool,
     pub volume_number: Option<String>,
     pub number: Option<String>,
+    pub language: Option<String>,
+    pub fixed_layout: bool,
+    /// Archive path of the cover image (or cover page as a last resort), EPUB only.
+    pub cover_path: Option<String>,
 }
 
 pub fn read(path: &Path) -> BookMetadata {
@@ -34,6 +38,7 @@ pub fn read(path: &Path) -> BookMetadata {
         series_is_explicit: false,
         volume_number: None,
         number: None,
+        ..Default::default()
     };
 
     let metadata = match path.extension().and_then(|extension| extension.to_str()) {
@@ -72,6 +77,9 @@ fn merge(mut fallback: BookMetadata, metadata: BookMetadata) -> BookMetadata {
     {
         fallback.number = metadata.number;
     }
+    fallback.language = metadata.language.filter(|value| !value.trim().is_empty());
+    fallback.fixed_layout = metadata.fixed_layout;
+    fallback.cover_path = metadata.cover_path;
     fallback
 }
 
@@ -80,7 +88,118 @@ fn epub(path: &Path) -> Option<BookMetadata> {
     let container = archive_text(&mut archive, "META-INF/container.xml")?;
     let opf_path = package_path(&container)?;
     let opf = archive_text(&mut archive, &opf_path)?;
-    Some(parse_metadata(&opf, true))
+    let mut metadata = parse_metadata(&opf, true);
+    metadata.cover_path = find_cover(&opf, &opf_path);
+    metadata.fixed_layout |= apple_fixed_layout(&mut archive);
+    Some(metadata)
+}
+
+fn apple_fixed_layout(archive: &mut ZipArchive<File>) -> bool {
+    archive_text(archive, "META-INF/com.apple.ibooks.display-options.xml")
+        .is_some_and(|xml| fixed_layout_option(&xml))
+}
+
+fn fixed_layout_option(xml: &str) -> bool {
+    let mut reader = Reader::from_str(xml);
+    let mut in_option = false;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(event)) if event.local_name().as_ref() == b"option" => {
+                in_option =
+                    attribute(&event, "name", reader.decoder()).as_deref() == Some("fixed-layout");
+            }
+            Ok(Event::Text(text)) if in_option => {
+                return text.unescape().is_ok_and(|value| value.trim() == "true");
+            }
+            Ok(Event::Eof) | Err(_) => return false,
+            _ => in_option = false,
+        }
+    }
+}
+
+/// Cover lookup order: EPUB3 `cover-image` property, EPUB2 `<meta name="cover">`, then `<guide>`.
+fn find_cover(opf: &str, opf_path: &str) -> Option<String> {
+    let mut reader = Reader::from_str(opf);
+    // (id, href, properties)
+    let mut items: Vec<(String, String, String)> = Vec::new();
+    let (mut meta_cover, mut guide_cover) = (None, None);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(event) | Event::Empty(event)) => {
+                let decoder = reader.decoder();
+                let get = |name| attribute(&event, name, decoder);
+                match event.local_name().as_ref() {
+                    b"item" => items.push((
+                        get("id").unwrap_or_default(),
+                        get("href").unwrap_or_default(),
+                        get("properties").unwrap_or_default(),
+                    )),
+                    b"meta" if get("name").as_deref() == Some("cover") => {
+                        meta_cover = get("content")
+                    }
+                    b"reference" if get("type").as_deref() == Some("cover") => {
+                        guide_cover = guide_cover.or(get("href"));
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    let href = items
+        .iter()
+        .find(|item| item.2.split_whitespace().any(|p| p == "cover-image"))
+        .or_else(|| {
+            items
+                .iter()
+                .find(|item| Some(&item.0) == meta_cover.as_ref())
+        })
+        .map(|item| item.1.clone())
+        .filter(|href| !href.is_empty())
+        .or(guide_cover)?;
+    Some(resolve_href(opf_path, &href))
+}
+
+/// Resolves a manifest href against the OPF location: strips fragment, percent-decodes, folds `..`.
+fn resolve_href(opf_path: &str, href: &str) -> String {
+    let href = percent_decode(href.split(['#', '?']).next().unwrap_or_default());
+    let mut parts: Vec<&str> = opf_path.split('/').collect();
+    parts.pop();
+    for part in href.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let decoded = (bytes[index] == b'%')
+            .then(|| bytes.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match decoded {
+            Some(byte) => {
+                output.push(byte);
+                index += 3;
+            }
+            None => {
+                output.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&output).into_owned()
 }
 
 fn comicinfo(path: &Path) -> Option<BookMetadata> {
@@ -129,6 +248,7 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
                 text_field = match name.as_slice() {
                     b"title" => Some("title"),
                     b"creator" | b"writer" => Some("author"),
+                    b"language" if epub => Some("language"),
                     b"series" => Some("series"),
                     b"volume" => Some("volume_number"),
                     b"number" => Some("number"),
@@ -149,6 +269,7 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
                         match attribute(&event, "property", reader.decoder()).as_deref() {
                             Some("belongs-to-collection") => Some("series"),
                             Some("group-position") => Some("volume_number"),
+                            Some("rendition:layout") => Some("layout"),
                             _ => None,
                         }
                     }
@@ -180,6 +301,8 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
                             "series" => metadata.series = Some(value),
                             "volume_number" => metadata.volume_number = Some(value),
                             "number" => metadata.number = Some(value),
+                            "language" => metadata.language = Some(value),
+                            "layout" => metadata.fixed_layout = value == "pre-paginated",
                             _ => {}
                         }
                     }
@@ -210,7 +333,7 @@ fn attribute(
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{read, resolve_href, BookMetadata};
     use std::fs::{self, File};
     use std::io::Write;
     use std::path::PathBuf;
@@ -323,5 +446,75 @@ mod tests {
         assert_eq!(metadata["volume_number"], "2");
         assert_eq!(metadata["series_is_explicit"], true);
         fs::remove_file(path).unwrap();
+    }
+
+    fn epub_with(opf: &str, extra: &[(&str, &str)]) -> BookMetadata {
+        let path = temp_file("epub");
+        let container = r#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#;
+        let mut entries = vec![
+            ("META-INF/container.xml", container),
+            ("OEBPS/content.opf", opf),
+        ];
+        entries.extend_from_slice(extra);
+        write_archive(&path, &entries);
+        let metadata = read(&path);
+        fs::remove_file(path).unwrap();
+        metadata
+    }
+
+    #[test]
+    fn reads_language_and_rendition_layout() {
+        let metadata = epub_with(
+            r#"<package><metadata><dc:language>fr</dc:language><meta property="rendition:layout">pre-paginated</meta></metadata></package>"#,
+            &[],
+        );
+
+        assert_eq!(metadata.language.as_deref(), Some("fr"));
+        assert!(metadata.fixed_layout);
+    }
+
+    #[test]
+    fn detects_apple_fixed_layout_option() {
+        let metadata = epub_with(
+            "<package><metadata/></package>",
+            &[(
+                "META-INF/com.apple.ibooks.display-options.xml",
+                r#"<display_options><platform name="*"><option name="fixed-layout">true</option></platform></display_options>"#,
+            )],
+        );
+
+        assert!(metadata.fixed_layout);
+    }
+
+    #[test]
+    fn finds_cover_by_property_meta_then_guide() {
+        let property = epub_with(
+            r#"<package><manifest><item id="c" href="img/my%20cover.jpg" properties="cover-image"/></manifest></package>"#,
+            &[],
+        );
+        let legacy = epub_with(
+            r#"<package><metadata><meta name="cover" content="c"/></metadata><manifest><item id="c" href="../c.png"/></manifest></package>"#,
+            &[],
+        );
+        let guide = epub_with(
+            r#"<package><guide><reference type="cover" href="cover.xhtml#top"/></guide></package>"#,
+            &[],
+        );
+
+        assert_eq!(
+            property.cover_path.as_deref(),
+            Some("OEBPS/img/my cover.jpg")
+        );
+        assert_eq!(legacy.cover_path.as_deref(), Some("c.png"));
+        assert_eq!(guide.cover_path.as_deref(), Some("OEBPS/cover.xhtml"));
+    }
+
+    #[test]
+    fn malformed_epub_does_not_panic() {
+        let metadata = epub_with("<package><manifest><item id=", &[]);
+
+        assert!(metadata.cover_path.is_none());
+        assert_eq!(resolve_href("a.opf", "%zz%2"), "%zz%2");
+        assert_eq!(resolve_href("a/b.opf", "../../../x"), "x");
     }
 }
