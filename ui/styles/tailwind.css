@@ -547,3 +547,8 @@ a.recent-row:hover, a.timeline-item:hover, a.search-result:hover { background: v
 .toast button { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* === Tachimanga === */
+.stats-views { display: flex; gap: 6px; margin-bottom: 16px; }
+.tm-works select { margin-top: 6px; max-width: 100%; min-height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; }
+.tm-works small .filter-chip { margin-left: 4px; border-color: var(--border); }

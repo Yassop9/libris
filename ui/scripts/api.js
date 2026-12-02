@@ -10,6 +10,11 @@ export async function apiPost(path, body = {}) {
   });
 }
 
+/** Raw bytes upload (large binary files such as backups). */
+export async function apiPostBytes(path, bytes) {
+  return request(path, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: bytes });
+}
+
 export async function apiDelete(path, body = {}) {
   return request(path, {
     method: "DELETE",
