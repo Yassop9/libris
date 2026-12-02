@@ -8,6 +8,7 @@ pub mod fingerprint;
 pub mod import;
 pub mod md5;
 pub mod metadata;
+pub mod migrate;
 pub mod overrides;
 pub mod roots;
 pub mod scanner;

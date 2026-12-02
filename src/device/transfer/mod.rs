@@ -1,6 +1,6 @@
 //! Safe transfer of books to the reader (copy + verify) and removal from it (never without proof of a Mac copy).
 
-mod fsops;
+pub(crate) mod fsops;
 pub(crate) mod naming;
 #[cfg(test)]
 mod tests;

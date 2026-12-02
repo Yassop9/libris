@@ -650,3 +650,11 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .ln-chapters { max-height: 240px; margin: 12px 0 0; padding: 0 0 0 4px; overflow-y: auto; list-style: none; font-size: 12px; }
 .ln-chapters li { padding: 3px 0; border-bottom: 1px solid var(--border); }
 .ln-chapters li span { display: inline-block; min-width: 36px; color: var(--faint); }
+
+/* === Migration & Rakuyomi === */
+.migrate-dialog { width: min(520px, calc(100vw - 32px)); }
+.migrate-body { display: grid; gap: 12px; margin-top: 16px; }
+.migrate-body p { margin: 0; }
+.raku-add { display: flex; gap: 8px; margin-top: 10px; }
+.raku-add input { flex: 1; min-width: 0; }
+.raku-meta { margin: 8px 0 0; color: var(--muted); }

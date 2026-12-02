@@ -3,6 +3,7 @@ mod device;
 mod duplicates;
 mod library;
 mod lightnovels;
+mod migration;
 mod plugins;
 mod stats;
 mod suwayomi;
@@ -69,6 +70,7 @@ pub fn handle(mut request: Request) {
         .or_else(|| data::route(&method, &path, &mut request))
         .or_else(|| transfer::route(&method, &path, &mut request))
         .or_else(|| tachimanga::route(&method, &path, &mut request))
+        .or_else(|| migration::route(&method, &path, &mut request))
         .or_else(|| plugins::route(&method, &path, &mut request))
         .or_else(|| suwayomi::route(&method, &path, &mut request))
         .or_else(|| duplicates::route(&method, &path, &mut request))

@@ -6,6 +6,7 @@ use crate::device::plugin_install::{
     KnownPlugin, KNOWN_PLUGINS,
 };
 use crate::device::plugins::{list_plugins, InstalledPlugin};
+use crate::device::rakuyomi;
 use crate::journal::{self, Detail, Status};
 use serde::Deserialize;
 use serde_json::json;
@@ -26,6 +27,10 @@ pub(super) fn route(
         }
         (Method::Post, "/api/device/plugins/uninstall") => {
             body::<NameRequest>(request).and_then(|r| remove(&r.name))
+        }
+        (Method::Get, "/api/device/rakuyomi") => rakuyomi_state(),
+        (Method::Post, "/api/device/rakuyomi/settings") => {
+            body::<RakuyomiRequest>(request).and_then(|r| rakuyomi_update(&r))
         }
         (Method::Post, "/api/device/plugins/restore") => {
             body::<IdRequest>(request).and_then(|r| restore(&r.id))
@@ -202,4 +207,57 @@ mod tests {
         assert_eq!(entry["installed"], false);
         assert!(entry["version"].is_null());
     }
+}
+
+#[derive(Deserialize)]
+struct RakuyomiRequest {
+    /// "add" or "remove" a source-list URL.
+    action: String,
+    url: String,
+}
+
+fn rakuyomi_state() -> super::ApiResult {
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    let Some(vivlio) = discover_vivlio(config.vivlio_path.as_deref()) else {
+        return Ok(json!({"present": false, "connected": false}));
+    };
+    Ok(match rakuyomi::read(&vivlio) {
+        Some(state) => json!({"present": true, "connected": true, "state": state}),
+        None => json!({"present": false, "connected": true}),
+    })
+}
+
+fn rakuyomi_update(request: &RakuyomiRequest) -> super::ApiResult {
+    let action = match request.action.as_str() {
+        "add" => rakuyomi::Action::Add,
+        "remove" => rakuyomi::Action::Remove,
+        _ => return Err("Action inconnue.".into()),
+    };
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref())
+        .ok_or_else(|| "La liseuse n’est pas branchée.".to_string())?;
+    let result = rakuyomi::update_source_list(&vivlio, action, &request.url);
+    if let Ok(dir) = super::data_dir() {
+        let (status, outcome, message) = match &result {
+            Ok(_) => (Status::Success, "réussi", String::new()),
+            Err(e) => (Status::Failure, "échec", e.clone()),
+        };
+        let verb = if action == rakuyomi::Action::Add {
+            "ajouté"
+        } else {
+            "retiré"
+        };
+        let _ = journal::append(
+            &dir,
+            "réglages Rakuyomi",
+            &format!("Catalogue Rakuyomi {verb}"),
+            status,
+            vec![Detail {
+                path: request.url.clone(),
+                outcome: outcome.into(),
+                message,
+            }],
+        );
+    }
+    Ok(json!({"present": true, "connected": true, "state": result?}))
 }
