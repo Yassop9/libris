@@ -183,6 +183,17 @@ pub fn list(data_dir: &Path) -> Result<Vec<BackupInfo>, String> {
     Ok(all)
 }
 
+/// Creates an Automatic backup unless one younger than 24 h exists; `None` when not due.
+pub fn create_automatic_if_due(data_dir: &Path) -> Result<Option<BackupInfo>, String> {
+    let newest = list(data_dir)?
+        .into_iter()
+        .find(|b| b.reason == Reason::Automatic);
+    match newest {
+        Some(b) if store::now_secs().saturating_sub(b.created) < 24 * 3600 => Ok(None),
+        _ => create(data_dir, Reason::Automatic).map(Some),
+    }
+}
+
 /// Checks every file listed in the manifest; returns the manifest when intact.
 pub fn verify(data_dir: &Path, id: &str) -> Result<BackupInfo, String> {
     let info = manifest(data_dir, id)?;
@@ -232,6 +243,20 @@ mod tests {
         fs::write(dir.join("config.json"), r#"{"a":1}"#).unwrap();
         fs::write(dir.join("notes.json"), "[]").unwrap();
         dir
+    }
+
+    #[test]
+    fn automatic_backup_only_when_due() {
+        let dir = setup();
+        assert!(create_automatic_if_due(&dir).unwrap().is_some());
+        assert!(create_automatic_if_due(&dir).unwrap().is_none());
+        // Age the existing backup past 24 h.
+        let id = list(&dir).unwrap()[0].id.clone();
+        let path = root(&dir).join(&id).join("manifest.json");
+        let mut info = manifest(&dir, &id).unwrap();
+        info.created -= 25 * 3600;
+        fs::write(&path, serde_json::to_vec(&info).unwrap()).unwrap();
+        assert!(create_automatic_if_due(&dir).unwrap().is_some());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+mod data;
 mod device;
 mod library;
 mod stats;
@@ -58,7 +59,8 @@ pub fn handle(mut request: Request) {
     let method = request.method().clone();
     let result = library::route(&method, &path, &mut request)
         .or_else(|| device::route(&method, &path, &mut request))
-        .or_else(|| stats::route(&method, &path, &mut request));
+        .or_else(|| stats::route(&method, &path, &mut request))
+        .or_else(|| data::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,

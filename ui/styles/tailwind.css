@@ -547,3 +547,24 @@ a.recent-row:hover, a.timeline-item:hover, a.search-result:hover { background: v
 .toast button { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* === Data: journal, notes, backups === */
+.journal-entry { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.journal-head { display: flex; align-items: center; gap: 12px; }
+summary.journal-head { cursor: pointer; }
+.journal-head small { margin-left: auto; color: var(--muted); }
+.danger-pill { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
+.journal-details { margin: 8px 0 0; padding: 0 0 0 4px; list-style: none; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.journal-details li { display: flex; gap: 10px; }
+.journal-path { overflow-wrap: anywhere; color: var(--text); }
+.series-notes { margin-top: 20px; }
+.note-form { display: grid; gap: 6px; margin-bottom: 12px; }
+.note-form label { font-size: 12px; color: var(--muted); }
+.note-form textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; resize: vertical; }
+.note-form .button-primary { justify-self: start; }
+.note-list { display: grid; gap: 8px; }
+.note { padding: 10px 12px; }
+.note p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note footer { display: flex; align-items: center; gap: 12px; }
+.note footer small { margin-right: auto; color: var(--muted); }
+.note-empty { margin: 0; color: var(--muted); font-size: 13px; }

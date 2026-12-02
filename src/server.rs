@@ -8,6 +8,18 @@ const ADDRESS: &str = "127.0.0.1:8766";
 
 pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let server = Server::http(ADDRESS)?;
+    // Daily safety copy of Libris data; a failure must never stop the server.
+    let backup = crate::config::config_path()
+        .map_err(|e| e.to_string())
+        .and_then(|config| {
+            let dir = config
+                .parent()
+                .ok_or("Dossier de configuration introuvable.")?;
+            crate::backup::create_automatic_if_due(dir)
+        });
+    if let Err(error) = backup {
+        eprintln!("Sauvegarde automatique impossible : {error}");
+    }
     let ui_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui");
 
     // Cover extraction reads whole archives from slow disks: a small pool keeps it from

@@ -7,6 +7,7 @@ import { initializeStatistics } from "./statistics.js";
 import { initializeSearch, initializeSources } from "./search.js";
 import { initializeSuwayomi } from "./suwayomi.js";
 import { initializeHelp } from "./help.js";
+import { initializeActivity } from "./activity.js";
 
 const initializers = {
   dashboard: initializeDashboard,
@@ -92,59 +93,4 @@ async function initializeDashboard() {
       : empty("Pas encore d’historique", "Lis un livre sur la Vivlio puis branche-la.");
   }
   renderIcons(document.querySelector("#page-content"));
-}
-
-function dayLabel(unix) {
-  const date = new Date(unix * 1000);
-  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
-  const full = date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: days > 300 ? "numeric" : undefined });
-  if (days === 0) return ["Aujourd’hui", full];
-  if (days === 1) return ["Hier", full];
-  return [date.toLocaleDateString("fr-FR", { weekday: "long" }).replace(/^./, (c) => c.toUpperCase()), full];
-}
-
-async function initializeActivity() {
-  const root = document.querySelector("#activity-timeline");
-  const chips = document.querySelectorAll("[data-activity-filter]");
-  if (!root) return;
-  let filter = "all";
-  let events = [];
-  const render = () => {
-    const shown = events.filter((event) => filter === "all" || event.kind === filter).slice(0, 80);
-    if (!shown.length) {
-      root.innerHTML = empty("Aucune activité", filter === "read" ? "Aucune lecture KOReader trouvée." : "Aucun fichier trouvé dans tes dossiers.");
-      return;
-    }
-    let html = "";
-    let currentDay = "";
-    for (const event of shown) {
-      const [day, full] = dayLabel(event.when);
-      if (day + full !== currentDay) {
-        html += `${currentDay ? "</div>" : ""}<div class="timeline-date">${escapeHtml(day)} <span>${escapeHtml(full)}</span></div><div class="timeline">`;
-        currentDay = day + full;
-      }
-      const read = event.kind === "read";
-      html += `<a class="timeline-item" ${openBook(event.item)}><span class="timeline-marker ${read ? "success" : ""}" data-icon="${read ? "book-open" : "plus"}" aria-hidden="true"></span><div class="timeline-main"><strong>${escapeHtml(event.item.title)}</strong><p>${escapeHtml(read ? progressLabel(event.item.progress) : [event.item.author, event.item.formats.join(" · ")].filter(Boolean).join(" · "))}</p><small>${escapeHtml(new Date(event.when * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }))}</small></div><span class="status-pill ${read ? "success-pill" : "muted-pill"}">${read ? "Lecture" : "Ajout"}</span></a>`;
-    }
-    root.innerHTML = `${html}</div>`;
-    renderIcons(root);
-  };
-  chips.forEach((chip) => chip.addEventListener("click", () => {
-    filter = chip.dataset.activityFilter;
-    chips.forEach((item) => {
-      item.classList.toggle("active", item === chip);
-      item.setAttribute("aria-pressed", String(item === chip));
-    });
-    render();
-  }));
-  try {
-    const { items = [] } = await loadCatalog();
-    events = items.flatMap((item) => [
-      lastRead(item) && { kind: "read", when: lastRead(item), item },
-      lastAdded(item) && { kind: "added", when: lastAdded(item), item },
-    ]).filter(Boolean).sort((a, b) => b.when - a.when);
-    render();
-  } catch (error) {
-    root.innerHTML = empty("Activité indisponible", error.message);
-  }
 }

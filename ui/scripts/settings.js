@@ -1,4 +1,5 @@
-import { apiDelete, apiGet, apiPost, escapeHtml, loadCatalog } from "./api.js";
+import { apiDelete, apiGet, apiPost, escapeHtml, formatSize, loadCatalog } from "./api.js";
+import { confirmAction, toast, withBusy } from "./ui-kit.js";
 import { renderIcons } from "./icons.js";
 import { refreshDeviceSummary } from "./device.js";
 
@@ -72,6 +73,8 @@ export async function initializeSettings() {
     }
   });
 
+  mountBackups();
+
   try {
     await renderRoots();
     const [device, pluginData] = await Promise.all([
@@ -85,6 +88,57 @@ export async function initializeSettings() {
   } catch (error) {
     showMessage(list, error.message);
   }
+}
+
+const REASONS = { automatic: "Automatique", manual: "Manuelle", "before-restore": "Avant restauration" };
+
+async function mountBackups() {
+  const list = document.querySelector("#backup-list");
+  const create = document.querySelector("[data-create-backup]");
+  if (!list || !create) return;
+  const load = async () => {
+    try {
+      const { backups } = await apiGet("/api/backups");
+      list.innerHTML = backups.length
+        ? backups.map((b) => {
+            const files = Object.values(b.files);
+            const size = formatSize(files.reduce((sum, f) => sum + f.size, 0));
+            return `<div data-backup="${escapeHtml(b.id)}"><span><strong>${escapeHtml(REASONS[b.reason] || b.reason)} · ${escapeHtml(new Date(b.created * 1000).toLocaleString("fr-FR"))}</strong><small>${files.length} fichier${files.length > 1 ? "s" : ""} · ${escapeHtml(size)}</small></span><button class="button button-subtle" type="button" data-verify-backup>Vérifier</button><button class="button button-subtle" type="button" data-restore-backup>Restaurer</button></div>`;
+          }).join("")
+        : `<div><small>Aucune sauvegarde pour l’instant.</small></div>`;
+    } catch (error) {
+      list.innerHTML = `<div><small>${escapeHtml(error.message)}</small></div>`;
+    }
+  };
+  create.addEventListener("click", () => withBusy(create, "Sauvegarde…", async () => {
+    try {
+      await apiPost("/api/backups");
+      toast("Sauvegarde créée.");
+      await load();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }));
+  list.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-verify-backup], [data-restore-backup]");
+    if (!button) return;
+    const id = button.closest("[data-backup]").dataset.backup;
+    try {
+      if (button.hasAttribute("data-verify-backup")) {
+        await withBusy(button, "Vérification…", () => apiPost("/api/backups/verify", { id }));
+        toast("Sauvegarde intacte.");
+      } else {
+        const ok = await confirmAction({ title: "Restaurer cette sauvegarde ?", message: "Une sauvegarde de l’état actuel est faite d’abord, puis la configuration, les notes et le journal sont remplacés.", confirmLabel: "Restaurer", danger: true });
+        if (!ok) return;
+        await withBusy(button, "Restauration…", () => apiPost("/api/backups/restore", { id }));
+        toast("Sauvegarde restaurée. Recharge Libris pour tout relire.");
+        await load();
+      }
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+  await load();
 }
 
 function renderPlugins(data) {

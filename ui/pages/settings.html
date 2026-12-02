@@ -12,6 +12,7 @@
     <button type="button" class="selected" data-scroll-to="library-settings">Bibliothèque</button
     ><button type="button" data-scroll-to="device-settings">Liseuse</button
     ><button type="button" data-scroll-to="plugin-settings">Plugins KOReader</button
+    ><button type="button" data-scroll-to="backup-settings">Sauvegardes</button
     ><button type="button" data-scroll-to="appearance-settings">Apparence</button
     ><button type="button" data-scroll-to="about-settings">À propos</button>
   </nav>
@@ -46,6 +47,16 @@
       <div id="device-plugins" class="file-list" aria-live="polite">
         <div><small>Chargement des plugins…</small></div>
       </div>
+    </section>
+    <section class="settings-section" id="backup-settings">
+      <div>
+        <h2>Sauvegardes</h2>
+        <p>Copies de ta configuration, de tes notes et de ton journal. Une sauvegarde automatique est faite chaque jour.</p>
+      </div>
+      <div id="backup-list" class="file-list" aria-live="polite">
+        <div><small>Chargement des sauvegardes…</small></div>
+      </div>
+      <button class="button button-subtle" type="button" data-create-backup>Créer une sauvegarde</button>
     </section>
     <section class="settings-section" id="appearance-settings">
       <div>
