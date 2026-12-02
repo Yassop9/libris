@@ -1,5 +1,6 @@
 mod api;
 mod config;
+mod epub;
 mod library;
 mod platform;
 mod server;
