@@ -2,24 +2,37 @@
   <div>
     <p class="eyebrow">TA COLLECTION</p>
     <h1>Bibliothèque</h1>
-    <p class="page-intro">
-      Livres trouvés dans les dossiers que tu as choisis. Libris les parcourt sans les modifier.
-    </p>
+    <p class="page-intro">Retrouve tes livres sur tes dossiers locaux et ta Vivlio.</p>
   </div>
 </section>
-<section class="library-toolbar card-surface">
+<section class="library-toolbar card-surface" aria-label="Filtres de bibliothèque">
   <label class="search-field">
     <span data-icon="magnifying-glass" aria-hidden="true"></span>
-    <input type="search" placeholder="Rechercher un titre, une série ou un dossier…" data-library-search />
+    <input type="search" placeholder="Rechercher un titre, une série ou un auteur…" data-library-search />
   </label>
+  <div class="toolbar-actions" aria-label="Type de contenu">
+    <button class="filter-chip active" type="button" data-library-kind="all" aria-pressed="true">Tout</button>
+    <button class="filter-chip" type="button" data-library-kind="manga" aria-pressed="false">Mangas</button>
+    <button class="filter-chip" type="button" data-library-kind="books" aria-pressed="false">Livres</button>
+  </div>
 </section>
 <section class="library-summary">
-  <span id="library-count">Lecture des dossiers…</span>
+  <span id="library-count" aria-live="polite">Lecture du catalogue…</span>
+  <label class="library-progress-filter">Progression
+    <select data-library-progress aria-label="Filtrer par progression">
+      <option value="all">Toutes</option>
+      <option value="reading">En cours</option>
+      <option value="unread">À lire</option>
+      <option value="finished">Terminés</option>
+    </select>
+  </label>
+  <span class="summary-spacer"></span>
+  <div class="library-views" role="group" aria-label="Mode d’affichage">
+    <button type="button" class="filter-chip active" data-library-view="grid" aria-pressed="true">Grille</button>
+    <button type="button" class="filter-chip" data-library-view="list" aria-pressed="false">Liste</button>
+    <button type="button" class="filter-chip" data-library-view="shelf" aria-pressed="false">Étagère</button>
+  </div>
 </section>
-<section class="content-section">
-  <h2>Sources parcourues</h2>
-  <div class="recent-list" id="library-status" aria-live="polite"></div>
-</section>
-<section class="content-section">
-  <div class="file-list" id="library-books" aria-label="Livres trouvés"></div>
-</section>
+<section class="library-sources" aria-label="État des sources" id="library-status" aria-live="polite"></section>
+<div id="library-current-book"></div>
+<section class="library-results" id="library-books" aria-label="Livres de la bibliothèque"></section>

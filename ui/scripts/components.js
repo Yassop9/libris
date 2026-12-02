@@ -65,22 +65,4 @@ export function hydratePage(page) {
       .join("");
   }
 
-  if (page === "library") {
-    const list = document.querySelector("#library-books");
-    const search = document.querySelector("[data-library-search]");
-    const render = (query = "") => {
-      const filtered = books.filter((book) =>
-        `${book.title} ${book.author}`
-          .toLocaleLowerCase("fr")
-          .includes(query.toLocaleLowerCase("fr")),
-      );
-      list.innerHTML = filtered.length
-        ? filtered.map((book) => bookCard(book)).join("")
-        : `<div class="empty-state"><span data-icon="magnifying-glass" aria-hidden="true"></span><strong>Aucun livre trouvé</strong><p>Essaie avec un autre titre ou auteur.</p></div>`;
-      document.querySelector("#library-count").textContent =
-        `${filtered.length} livre${filtered.length > 1 ? "s" : ""}`;
-    };
-    render();
-    search.addEventListener("input", () => render(search.value.trim()));
-  }
 }

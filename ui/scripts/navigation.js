@@ -1,5 +1,6 @@
 import { hydratePage } from "./components.js";
 import { renderIcons } from "./icons.js";
+import { updateThemeChoices } from "./theme.js";
 
 const pages = {
   dashboard: { file: "dashboard.html", title: "Tableau de bord" },
@@ -33,6 +34,7 @@ export function initializeNavigation() {
     if (updateHash && location.hash !== `#${selected}`)
       history.pushState({ page: selected }, "", `#${selected}`);
     hydratePage(selected);
+    updateThemeChoices();
     renderIcons(content);
     content.focus({ preventScroll: true });
   }
