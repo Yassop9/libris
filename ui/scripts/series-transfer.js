@@ -41,7 +41,7 @@ export function mountSeriesTransfer(container, item, volumes) {
   if (!container) return;
   const missing = volumes.filter((volume) => !onReader(volume).length && macCopy(volume));
   container.innerHTML = `<button class="button button-primary" type="button" data-send-missing>Envoyer sur la Vivlio</button>
-    <button class="text-link" type="button" data-choose-volumes>Choisir les tomes…</button>`;
+    <button class="button" type="button" data-choose-volumes>Choisir les tomes…</button>`;
   const primary = container.querySelector("[data-send-missing]");
   const choose = container.querySelector("[data-choose-volumes]");
 
@@ -50,6 +50,7 @@ export function mountSeriesTransfer(container, item, volumes) {
     const offline = "Branche la Vivlio pour envoyer des livres.";
     primary.disabled = !connected || !missing.length;
     primary.title = !connected ? offline : !missing.length ? "Tout est déjà sur la liseuse." : "";
+    primary.textContent = connected && !missing.length ? "Déjà sur la Vivlio" : "Envoyer sur la Vivlio";
     choose.disabled = !connected;
     choose.title = connected ? "" : offline;
   };

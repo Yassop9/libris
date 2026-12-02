@@ -603,10 +603,12 @@ summary.journal-head { cursor: pointer; }
 .suwayomi-check > span { display: grid; min-width: 0; }
 
 /* === Components === */
-summary.section-heading { cursor: pointer; list-style: none; }
-summary.section-heading::-webkit-details-marker { display: none; }
-summary.section-heading::before { content: "▸"; align-self: center; color: var(--muted); font-size: 12px; }
-details[open] > summary.section-heading::before { content: "▾"; }
+/* One disclosure style for every <details>: a chevron, no native marker. */
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; display: inline-block; flex: 0 0 auto; align-self: center; width: 6px; height: 6px; margin: 0 10px 2px 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; vertical-align: middle; }
+details[open] > summary::before { transform: rotate(45deg); }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 summary.section-heading > div { flex: 1; min-width: 0; }
 .files-search { margin-bottom: 14px; padding: 0 12px; min-height: 38px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .files-groups { display: grid; gap: 10px; }
