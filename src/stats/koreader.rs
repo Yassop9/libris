@@ -1,34 +1,7 @@
+use super::summary::{summarize, Book, PageView, StatsSnapshot};
 use rusqlite::{Connection, OpenFlags};
-use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-
-#[derive(Debug, Serialize)]
-pub struct StatsSnapshot {
-    /// Longest time counted for one page view, as KOReader's own statistics do.
-    pub max_page_seconds: u64,
-    pub total_seconds: u64,
-    pub total_pages: usize,
-    pub books: Vec<BookStats>,
-    pub days: Vec<DayStats>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct BookStats {
-    pub title: String,
-    pub authors: String,
-    pub series: String,
-    pub seconds: u64,
-    pub pages: usize,
-}
-
-#[derive(Debug, Serialize)]
-pub struct DayStats {
-    pub date: String,
-    pub seconds: u64,
-    pub pages: usize,
-}
 
 /// KOReader's default for the statistics plugin's `max_sec` setting.
 const DEFAULT_MAX_PAGE_SECONDS: u64 = 120;
@@ -38,89 +11,50 @@ pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnaps
     let snapshot_path = make_snapshot(source, cache)?;
     let connection = Connection::open_with_flags(&snapshot_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
 
-    let mut books = BTreeMap::<i64, BookStats>::new();
-    {
-        let mut query = connection.prepare(
+    let books = connection
+        .prepare(
             "SELECT id, COALESCE(title, ''), COALESCE(authors, ''), COALESCE(series, '') FROM book",
-        )?;
-        let rows = query.query_map([], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                BookStats {
-                    title: row.get(1)?,
-                    authors: row.get(2)?,
-                    series: row.get(3)?,
-                    seconds: 0,
-                    pages: 0,
-                },
-            ))
-        })?;
-        for row in rows {
-            let (id, book) = row?;
-            books.insert(id, book);
-        }
-    }
+        )?
+        .query_map([], |row| {
+            Ok(Book {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                authors: row.get(2)?,
+                series: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
 
-    let mut days = BTreeMap::<String, (u64, BTreeSet<(i64, i64)>)>::new();
-    let mut seen_pages = BTreeSet::new();
-    let mut total_seconds = 0u64;
-    {
-        let mut query = connection.prepare(
-            // Days follow the Mac's local time zone (DST included), not UTC.
-            "SELECT id_book, page, date(start_time, 'unixepoch', 'localtime'), duration
+    // Dates, hours and weekdays follow the Mac's local time zone (DST included), not UTC.
+    let views = connection
+        .prepare(
+            "SELECT id_book, page, start_time, duration,
+                    date(start_time, 'unixepoch', 'localtime'),
+                    CAST(julianday(date(start_time, 'unixepoch', 'localtime')) AS INTEGER),
+                    CAST(strftime('%H', start_time, 'unixepoch', 'localtime') AS INTEGER),
+                    (CAST(strftime('%w', start_time, 'unixepoch', 'localtime') AS INTEGER) + 6) % 7
              FROM page_stat_data ORDER BY start_time",
-        )?;
-        let rows = query.query_map([], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-            ))
-        })?;
-        for row in rows {
-            let (book_id, page, day, duration) = row?;
-            let seconds = (duration.max(0) as u64).min(max_page_seconds);
-            total_seconds = total_seconds.saturating_add(seconds);
-            if let Some(book) = books.get_mut(&book_id) {
-                book.seconds = book.seconds.saturating_add(seconds);
-                if page > 0 && seen_pages.insert((book_id, page)) {
-                    book.pages += 1;
-                }
-            }
-            let entry = days.entry(day).or_default();
-            entry.0 = entry.0.saturating_add(seconds);
-            if page > 0 {
-                entry.1.insert((book_id, page));
-            }
-        }
-    }
+        )?
+        .query_map([], |row| {
+            Ok(PageView {
+                book_id: row.get(0)?,
+                page: row.get(1)?,
+                start_unix: row.get(2)?,
+                seconds: (row.get::<_, i64>(3)?.max(0) as u64).min(max_page_seconds),
+                date: row.get(4)?,
+                day_number: row.get(5)?,
+                hour: row.get(6)?,
+                weekday: row.get(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let today = connection.query_row(
+        "SELECT CAST(julianday(date('now', 'localtime')) AS INTEGER)",
+        [],
+        |row| row.get(0),
+    )?;
 
-    let total_pages = seen_pages.len();
-    let mut day_stats = days
-        .into_iter()
-        .map(|(date, (seconds, pages))| DayStats {
-            date,
-            seconds,
-            pages: pages.len(),
-        })
-        .collect::<Vec<_>>();
-    day_stats.sort_by(|left, right| right.date.cmp(&left.date));
-    let mut book_stats = books.into_values().collect::<Vec<_>>();
-    book_stats.sort_by(|left, right| {
-        right
-            .seconds
-            .cmp(&left.seconds)
-            .then_with(|| left.title.cmp(&right.title))
-    });
-
-    Ok(StatsSnapshot {
-        max_page_seconds,
-        total_seconds,
-        total_pages,
-        books: book_stats,
-        days: day_stats,
-    })
+    Ok(summarize(&views, books, today, max_page_seconds))
 }
 
 /// Copies the database and its WAL journal, so recent reading is included and the
