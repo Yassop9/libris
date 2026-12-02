@@ -94,14 +94,10 @@ mod tests {
     use crate::library::{LibraryRoot, RootKind};
     use std::fs;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn configuration_round_trips_atomically() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        let nonce = crate::store::new_id();
         let dir = std::env::temp_dir().join(format!("libris-config-{nonce}"));
         let path = dir.join("config.json");
         let config = AppConfig {

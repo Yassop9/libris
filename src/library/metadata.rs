@@ -337,15 +337,11 @@ mod tests {
     use std::fs::{self, File};
     use std::io::Write;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
     fn temp_file(extension: &str) -> PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        let nonce = crate::store::new_id();
         std::env::temp_dir().join(format!("libris-metadata-{nonce}.{extension}"))
     }
 

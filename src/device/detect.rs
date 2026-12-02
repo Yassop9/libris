@@ -96,16 +96,12 @@ mod tests {
     use super::is_vivlio_root;
     use std::fs;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     struct TempDir(PathBuf);
 
     impl TempDir {
         fn new() -> Self {
-            let nonce = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
+            let nonce = crate::store::new_id();
             let path = std::env::temp_dir().join(format!("libris-device-{nonce}"));
             fs::create_dir_all(&path).unwrap();
             Self(path)

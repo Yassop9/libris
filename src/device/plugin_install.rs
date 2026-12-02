@@ -476,9 +476,7 @@ pub fn download_release(repo: &str) -> Result<PathBuf> {
     if !valid {
         return Err(format!("Dépôt invalide : {repo}"));
     }
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let nonce = crate::store::new_id();
     let dir = std::env::temp_dir().join(format!("libris-plugin-{nonce}"));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let result = download_into(repo, &dir);
@@ -554,10 +552,7 @@ mod tests {
     struct Device(PathBuf);
     impl Device {
         fn new() -> Self {
-            let nonce = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
+            let nonce = crate::store::new_id();
             let dir = std::env::temp_dir().join(format!("libris-install-{nonce}"));
             fs::create_dir_all(dir.join("applications/koreader/plugins")).unwrap();
             Device(dir)

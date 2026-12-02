@@ -163,14 +163,10 @@ mod tests {
 
     use std::fs;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn lists_installed_plugins_and_reads_disabled_state_without_writing() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        let nonce = crate::store::new_id();
         let root = std::env::temp_dir().join(format!("libris-plugins-{nonce}"));
         fs::create_dir_all(root.join("plugins/reader.koplugin")).unwrap();
         fs::create_dir_all(root.join("plugins/external.koplugin")).unwrap();

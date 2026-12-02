@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use super::{read, ProgressState, ReadingProgress};
+    use super::{read, ProgressState};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
