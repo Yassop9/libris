@@ -547,3 +547,13 @@ a.recent-row:hover, a.timeline-item:hover, a.search-result:hover { background: v
 .toast button { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* === Transfer === */
+.series-hero-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.transfer-dialog { width: min(520px, calc(100vw - 32px)); }
+.transfer-list { list-style: none; margin: 12px 0; padding: 0; max-height: 40vh; overflow: auto; }
+.transfer-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.transfer-row label { display: flex; align-items: center; gap: 8px; flex: 1; }
+.transfer-row small { color: var(--muted); }
+.transfer-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.transfer-check { flex-direction: row; align-items: center; gap: 8px; }
