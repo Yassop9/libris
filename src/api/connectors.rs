@@ -17,6 +17,11 @@ pub(super) fn route(
         (Method::Delete, "/api/connectors") => body::<IdRequest>(request, 64 * 1024)
             .and_then(|r| super::data_dir().and_then(|d| connectors::remove(&d, &r.id)))
             .map(|()| json!({"ok": true})),
+        (Method::Post, "/api/connectors/enabled") => body::<EnabledRequest>(request, 4096)
+            .and_then(|r| {
+                super::data_dir().and_then(|d| connectors::set_enabled(&d, &r.id, r.enabled))
+            })
+            .map(|()| json!({"ok": true})),
         (Method::Get, "/api/connectors/search") => search(request.url()),
         (Method::Post, "/api/connectors/anna/import") => body::<AnnaRequest>(request, 3_300_000)
             .and_then(|r| connectors::anna::parse(&r.html))
@@ -36,6 +41,12 @@ struct IdRequest {
 }
 
 #[derive(Deserialize)]
+struct EnabledRequest {
+    id: String,
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
 struct AnnaRequest {
     html: String,
 }
@@ -46,7 +57,8 @@ fn body<T: for<'de> Deserialize<'de>>(request: &mut Request, limit: u64) -> Resu
 }
 
 fn list() -> super::ApiResult {
-    Ok(json!({"connectors": connectors::list(&super::data_dir()?)}))
+    let dir = super::data_dir()?;
+    Ok(json!({"connectors": connectors::list(&dir), "enabled": connectors::enabled(&dir)?}))
 }
 
 fn search(url: &str) -> super::ApiResult {

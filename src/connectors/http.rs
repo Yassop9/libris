@@ -1,6 +1,8 @@
-//! HTTPS GET through `/usr/bin/curl`. Every hop (first URL and each redirect) is checked by `url_allowed`.
-//! Limit: the check is on the host name; a public name resolving to a private address is not detected.
+//! HTTPS GET through `/usr/bin/curl`. Every hop (first URL and each redirect) is checked by `url_allowed`,
+//! then its host is resolved here, rejected if any address is non-public, and curl is pinned to the
+//! vetted address (`--resolve`) so a second DNS answer cannot redirect the request.
 use std::io::Read;
+use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
 use std::process::{Command, Stdio};
 
 const CURL: &str = "/usr/bin/curl";
@@ -49,15 +51,98 @@ pub fn url_allowed(url: &str) -> bool {
     host_allowed(&host.to_ascii_lowercase())
 }
 
-pub fn get(url: &str, max: u64, timeout_s: u32) -> Result<Vec<u8>, String> {
+fn public_v4(ip: Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    !(a == 0
+        || a == 10
+        || a == 127
+        || a >= 240 // reserved + broadcast
+        || (a == 100 && (64..128).contains(&b)) // CGNAT
+        || (a == 169 && b == 254)
+        || (a == 172 && (16..32).contains(&b))
+        || (a == 192 && b == 168)
+        || (a == 192 && b == 0 && c <= 2) // IETF protocol + TEST-NET-1
+        || (a == 198 && (b == 18 || b == 19)) // benchmarking
+        || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113)
+        || ip.is_multicast())
+}
+
+/// True only for globally routable unicast addresses.
+pub fn ip_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => public_v4(v4),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return public_v4(v4);
+            }
+            let s = v6.segments();
+            let embedded = |hi: u16, lo: u16| {
+                public_v4(Ipv4Addr::new(
+                    (hi >> 8) as u8,
+                    hi as u8,
+                    (lo >> 8) as u8,
+                    lo as u8,
+                ))
+            };
+            !(v6.is_unspecified()
+                || v6.is_loopback()
+                || v6.is_multicast()
+                || (s[0] & 0xfe00) == 0xfc00 // ULA
+                || (s[0] & 0xffc0) == 0xfe80 // link-local
+                || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
+                || s[..6] == [0; 6] // IPv4-compatible
+                || (s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] && !embedded(s[6], s[7])) // NAT64
+                || (s[0] == 0x2002 && !embedded(s[1], s[2]))) // 6to4
+        }
+    }
+}
+
+/// Resolves `host`; fails unless every returned address is public. Returns the one to pin.
+pub fn resolve_public(host: &str) -> Result<IpAddr, String> {
+    let refused = || "adresse refusée (le site pointe vers un réseau privé)".to_string();
+    let addrs: Vec<IpAddr> = (host, 443)
+        .to_socket_addrs()
+        .map_err(|_| "nom de site introuvable".to_string())?
+        .map(|a| a.ip())
+        .collect();
+    if addrs.is_empty() || !addrs.iter().all(|a| ip_public(*a)) {
+        return Err(refused());
+    }
+    Ok(addrs
+        .iter()
+        .copied()
+        .find(IpAddr::is_ipv4)
+        .unwrap_or(addrs[0]))
+}
+
+fn host_of(url: &str) -> String {
+    let rest = url.strip_prefix("https://").unwrap_or("");
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    authority
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+}
+
+pub fn get(url: &str, max: u64, timeout_s: u32, accept: &str) -> Result<Vec<u8>, String> {
     let mut url = url.to_string();
     for _ in 0..MAX_HOPS {
         if !url_allowed(&url) {
             return Err("adresse refusée (HTTPS vers un site public uniquement)".into());
         }
+        let host = host_of(&url);
+        let ip = resolve_public(&host)?;
+        let pin = match ip {
+            IpAddr::V6(v6) => format!("{host}:443:[{v6}]"),
+            IpAddr::V4(v4) => format!("{host}:443:{v4}"),
+        };
         let mut child = Command::new(CURL)
             .args([
                 "-q",
+                "--resolve",
+                &pin,
                 "-sS",
                 "--globoff",
                 "--proto",
@@ -71,7 +156,7 @@ pub fn get(url: &str, max: u64, timeout_s: u32) -> Result<Vec<u8>, String> {
                 "-A",
                 AGENT,
                 "-H",
-                "Accept: application/json",
+                &format!("Accept: {accept}"),
             ])
             .args(["-w", "%{stderr}%{http_code} %{redirect_url}", "--url", &url])
             .env_clear()
@@ -122,6 +207,74 @@ pub fn get(url: &str, max: u64, timeout_s: u32) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifier_accepts_only_public_addresses() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        for ok in [
+            "8.8.8.8",
+            "1.1.1.1",
+            "104.16.0.1",
+            "172.15.0.1",
+            "172.32.0.1",
+            "100.63.0.1",
+            "100.128.0.1",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+            "2002:0808:0808::1",
+        ] {
+            assert!(ip_public(ip(ok)), "{ok}");
+        }
+        for bad in [
+            "0.0.0.0",
+            "0.1.2.3",
+            "10.0.0.1",
+            "127.0.0.1",
+            "127.255.0.1",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "100.127.255.255",
+            "224.0.0.1",
+            "239.1.1.1",
+            "255.255.255.255",
+            "240.0.0.1",
+            "192.0.2.1",
+            "198.51.100.7",
+            "203.0.113.9",
+            "198.18.0.1",
+            "::",
+            "::1",
+            "fe80::1",
+            "febf::1",
+            "fc00::1",
+            "fd12:3456::1",
+            "ff02::1",
+            "2001:db8::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.1.2.3",
+            "::ffff:192.168.0.1",
+            "::ffff:169.254.169.254",
+            "::7f00:1",
+            "64:ff9b::7f00:1",
+            "2002:7f00:1::1",
+        ] {
+            assert!(!ip_public(ip(bad)), "{bad}");
+        }
+    }
+
+    #[test]
+    fn resolution_rejects_local_names_and_literals() {
+        for host in ["localhost", "ip6-localhost", "127.0.0.1", "0.0.0.0", "::1"] {
+            assert!(resolve_public(host).is_err(), "{host}");
+        }
+        assert_eq!(
+            host_of("https://API.Example.com:443/x?y"),
+            "api.example.com"
+        );
+    }
 
     #[test]
     fn only_https_public_hosts_pass_including_redirect_hops() {
