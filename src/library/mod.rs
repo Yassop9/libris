@@ -6,6 +6,7 @@ pub mod covers;
 pub mod fingerprint;
 pub mod md5;
 pub mod metadata;
+pub mod migrate;
 pub mod roots;
 pub mod scanner;
 

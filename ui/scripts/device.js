@@ -1,5 +1,6 @@
 import { apiGet, apiPost, escapeHtml, formatSize } from "./api.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
+import { renderRakuyomi } from "./rakuyomi.js";
 
 export async function refreshDeviceSummary() {
   const label = document.querySelector("#vivlio-status-label");
@@ -93,6 +94,7 @@ export async function initializeDevicePage() {
     overview.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
   }
   await renderPlugins();
+  await renderRakuyomi();
 }
 
 const shorten = (text = "", max = 90) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);

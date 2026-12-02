@@ -3,6 +3,7 @@ import { confirmAction, toast, withBusy } from "./ui-kit.js";
 import { renderIcons } from "./icons.js";
 import { refreshDeviceSummary } from "./device.js";
 import { updateThemeChoices } from "./theme.js";
+import { openMigration } from "./migration.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
@@ -33,11 +34,17 @@ export async function initializeSettings() {
       ? data.roots
           .map(
             (root) =>
-              `<div><span class="file-type" data-icon="folder" aria-hidden="true"></span><span><strong>${escapeHtml(root.name)}</strong><small>${escapeHtml(root.path)}</small></span><button class="button button-subtle" type="button" data-remove-library-root="${escapeHtml(root.id)}" aria-label="Retirer le dossier ${escapeHtml(root.name)}">Retirer</button></div>`,
+              `<div><span class="file-type" data-icon="folder" aria-hidden="true"></span><span><strong>${escapeHtml(root.name)}</strong><small>${escapeHtml(root.path)}</small></span><button class="button button-subtle" type="button" data-move-library-root="${escapeHtml(root.id)}" aria-label="Déplacer le dossier ${escapeHtml(root.name)}">Déplacer…</button><button class="button button-subtle" type="button" data-remove-library-root="${escapeHtml(root.id)}" aria-label="Retirer le dossier ${escapeHtml(root.name)}">Retirer</button></div>`,
           )
           .join("")
       : `<div><span><strong>Aucun dossier ajouté</strong><small>Ajoute le dossier de ta bibliothèque ou d’un disque externe.</small></span></div>`;
     renderIcons(list);
+    list.querySelectorAll("[data-move-library-root]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const root = data.roots.find((item) => item.id === button.dataset.moveLibraryRoot);
+        openMigration(root, () => { loadCatalog({ force: true }).catch(() => {}); renderRoots(); });
+      });
+    });
     list.querySelectorAll("[data-remove-library-root]").forEach((button) => {
       button.addEventListener("click", async () => {
         try {

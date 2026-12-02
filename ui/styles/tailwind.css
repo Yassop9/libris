@@ -618,3 +618,11 @@ summary.section-heading > div { flex: 1; min-width: 0; }
   .device-space { padding-left: 0; border-left: 0; }
   .topbar { padding: 0 18px; }
 }
+
+/* === Migration & Rakuyomi === */
+.migrate-dialog { width: min(520px, calc(100vw - 32px)); }
+.migrate-body { display: grid; gap: 12px; margin-top: 16px; }
+.migrate-body p { margin: 0; }
+.raku-add { display: flex; gap: 8px; margin-top: 10px; }
+.raku-add input { flex: 1; min-width: 0; }
+.raku-meta { margin: 8px 0 0; color: var(--muted); }
