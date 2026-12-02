@@ -1,5 +1,6 @@
 import { coverMarkup, escapeHtml, formatSize, loadCatalog, progressLabel } from "./api.js";
 import { renderIcons } from "./icons.js";
+import { onRouteParam, routeParam, setRouteParam } from "./navigation.js";
 
 export async function initializeLibrary() {
   const root = document.querySelector("#page-content");
@@ -17,9 +18,8 @@ export async function initializeLibrary() {
     const sources = catalog.sources || [];
     let kind = "all";
     let progress = "all";
-    let view = "grid";
-    let activeBook = sessionStorage.getItem("libris-library-focus");
-    sessionStorage.removeItem("libris-library-focus");
+    let view = ["grid", "list", "shelf"].includes(localStorage.getItem("libris-library-view")) ? localStorage.getItem("libris-library-view") : "grid";
+    let activeBook = routeParam() || null;
 
     status.innerHTML = sources.length ? sources.map((source) =>
       `<div class="library-source-state"><span class="status-dot ${source.available ? "online" : "muted"}"></span><span><strong>${escapeHtml(source.name)}</strong><small>${source.available ? `${source.issue_count ? `${source.issue_count} problème(s) · ` : ""}Source disponible` : "Dossier indisponible"}</small></span></div>`,
@@ -112,6 +112,8 @@ export async function initializeLibrary() {
       // The open series ignores the list filters: the search box filters its volumes instead.
       const selected = activeBook && items.find((item) => item.id === activeBook);
       root.querySelector(".library-page")?.classList.toggle("is-series", Boolean(selected));
+      const pageTitle = document.querySelector("#page-title");
+      if (pageTitle) pageTitle.textContent = selected ? `Bibliothèque / ${selected.title}` : "Bibliothèque";
       search.placeholder = selected ? "Rechercher un tome ou un chapitre…" : "Rechercher un titre, une série ou un auteur…";
       if (selected) {
         const query = search.value.trim().toLocaleLowerCase("fr");
@@ -158,6 +160,7 @@ export async function initializeLibrary() {
     }));
     root.querySelectorAll("[data-library-view]").forEach((button) => button.addEventListener("click", () => {
       view = button.dataset.libraryView;
+      localStorage.setItem("libris-library-view", view);
       root.querySelectorAll("[data-library-view]").forEach((item) => {
         const selected = item === button;
         item.classList.toggle("active", selected);
@@ -172,12 +175,19 @@ export async function initializeLibrary() {
     // Bound to this page's section, not #page-content, so listeners do not pile up across visits.
     root.querySelector(".library-page")?.addEventListener("click", (event) => {
       const book = event.target.closest("[data-open-library-book]");
-      if (book) activeBook = book.dataset.openLibraryBook;
-      else if (event.target.closest("[data-library-back]")) activeBook = null;
-      else return;
+      // The series lives in the URL: reload keeps it and the back arrow returns to the list.
+      if (book) setRouteParam("library", book.dataset.openLibraryBook);
+      else if (event.target.closest("[data-library-back]")) setRouteParam("library", "");
+    });
+    onRouteParam((param) => {
+      activeBook = param || null;
       search.value = "";
       render();
       window.scrollTo({ top: 0 });
+    });
+    root.querySelectorAll("[data-library-view]").forEach((item) => {
+      item.classList.toggle("active", item.dataset.libraryView === view);
+      item.setAttribute("aria-pressed", String(item.dataset.libraryView === view));
     });
     search.addEventListener("input", render);
     render();

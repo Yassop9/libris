@@ -526,3 +526,5 @@ a.recent-row:hover, a.timeline-item:hover, a.search-result:hover { background: v
 .volume-row .library-row-info { flex: 1; min-width: 0; }
 .volume-row-sources { flex: 0 0 130px; }
 .volume-row > .library-row-state { flex: 0 0 120px; text-align: right; }
+.topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.icon-button:disabled { opacity: .35; cursor: default; }
