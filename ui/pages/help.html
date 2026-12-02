@@ -2,49 +2,43 @@
   <div>
     <p class="eyebrow">GUIDES ET CONSEILS</p>
     <h1>Centre d’aide</h1>
-    <p class="page-intro">
-      Des réponses pour utiliser Libris, ta liseuse et KOReader.
-    </p>
+    <p class="page-intro">Des réponses pour utiliser Libris, ta liseuse et KOReader.</p>
   </div>
 </section>
-<section class="help-search card-surface">
+<label class="help-search card-surface">
   <span data-icon="magnifying-glass" aria-hidden="true"></span
-  ><input type="search" placeholder="Rechercher dans les guides…" /><kbd
-    >⌘ K</kbd
-  >
-</section>
+  ><input type="search" placeholder="Rechercher dans l’aide…" data-help-search aria-label="Rechercher dans l’aide" />
+</label>
 <section class="content-section">
   <div class="section-heading">
-    <div>
-      <h2>Par où commencer ?</h2>
-      <p>Les réponses les plus consultées.</p>
-    </div>
+    <div><h2>Raccourcis</h2><p>Les réglages les plus utiles.</p></div>
   </div>
   <div class="help-grid">
-    <a href="#" class="help-card"
+    <a href="#settings" data-page="settings" class="help-card" data-help-entry
       ><span class="help-icon" data-icon="device-tablet" aria-hidden="true"></span
-      ><span
-        ><strong>Connecter la liseuse</strong
-        ><small>USB, détection et espace disponible</small></span
+      ><span><strong>Connecter la liseuse</strong><small>USB, détection et espace disponible</small></span
       ><b data-icon="arrow-right" aria-hidden="true"></b></a
-    ><a href="#" class="help-card"
-      ><span class="help-icon" data-icon="arrow-right" aria-hidden="true"></span
-      ><span
-        ><strong>Envoyer des livres</strong
-        ><small>Transférer et résoudre les conflits</small></span
+    ><a href="#settings" data-page="settings" class="help-card" data-help-entry
+      ><span class="help-icon" data-icon="folder-plus" aria-hidden="true"></span
+      ><span><strong>Ajouter un dossier</strong><small>Disque dur, SSD ou dossier local</small></span
       ><b data-icon="arrow-right" aria-hidden="true"></b></a
-    ><a href="#" class="help-card"
+    ><a href="#statistics" data-page="statistics" class="help-card" data-help-entry
       ><span class="help-icon" data-icon="clock" aria-hidden="true"></span
-      ><span
-        ><strong>Comprendre la progression</strong
-        ><small>Comment Libris lit les données KOReader</small></span
+      ><span><strong>Progression et statistiques</strong><small>Les données KOReader de la Vivlio</small></span
       ><b data-icon="arrow-right" aria-hidden="true"></b></a
-    ><a href="#" class="help-card"
-      ><span class="help-icon" data-icon="puzzle-piece" aria-hidden="true"></span
-      ><span
-        ><strong>Faire une sauvegarde</strong
-        ><small>Protéger et restaurer tes réglages</small></span
+    ><a href="#search" data-page="search" class="help-card" data-help-entry
+      ><span class="help-icon" data-icon="magnifying-glass" aria-hidden="true"></span
+      ><span><strong>Trouver un livre</strong><small>Open Library et Project Gutenberg</small></span
       ><b data-icon="arrow-right" aria-hidden="true"></b></a
     >
   </div>
+</section>
+<section class="content-section help-faq">
+  <div class="section-heading"><div><h2>Questions fréquentes</h2></div></div>
+  <details data-help-entry><summary>Libris modifie-t-il mes fichiers ?</summary><p>Non. Les dossiers et la liseuse sont lus en lecture seule : Libris ne déplace, ne renomme et ne supprime rien.</p></details>
+  <details data-help-entry><summary>Ma Vivlio n’est pas détectée</summary><p>Branche-la en USB et attends qu’elle apparaisse dans le Finder, puis clique sur « Actualiser ». Sinon, choisis son volume dans Paramètres › Liseuse.</p></details>
+  <details data-help-entry><summary>Mes livres sur un disque externe n’apparaissent pas</summary><p>Vérifie que le disque est monté, puis ajoute son dossier dans Paramètres. Les dossiers liés (alias symboliques) vers un disque sont suivis.</p></details>
+  <details data-help-entry><summary>D’où vient la progression de lecture ?</summary><p>Des fichiers .sdr que KOReader écrit à côté de chaque livre sur la liseuse. Branche la Vivlio pour la mettre à jour.</p></details>
+  <details data-help-entry><summary>Pourquoi des tomes sont-ils regroupés ?</summary><p>Libris réunit les tomes d’une même série d’après les métadonnées (ComicInfo, EPUB) ou le nom des fichiers, puis les trie par numéro.</p></details>
+  <div class="empty-state" id="help-empty" hidden><strong>Aucune réponse trouvée</strong><p>Essaie un autre mot-clé.</p></div>
 </section>

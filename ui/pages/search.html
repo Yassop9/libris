@@ -2,117 +2,61 @@
   <div>
     <p class="eyebrow">DÉCOUVERTE</p>
     <h1>Rechercher des livres</h1>
-    <p class="page-intro">
-      Cherche dans les catalogues activés ou importe un fichier que tu possèdes.
-    </p>
+    <p class="page-intro">Cherche dans les catalogues en ligne activés, ou parmi les light novels de tes dossiers.</p>
   </div>
 </section>
 
 <div class="search-mode-switch" role="group" aria-label="Type de recherche">
-  <button class="search-mode-button active" type="button" data-search-mode="books" aria-pressed="true">
-    Livres
-  </button>
-  <button class="search-mode-button" type="button" data-search-mode="light-novels" aria-pressed="false">
-    Light novels
-  </button>
+  <button class="search-mode-button active" type="button" data-search-mode="books" aria-pressed="true">Livres</button>
+  <button class="search-mode-button" type="button" data-search-mode="light-novels" aria-pressed="false">Light novels</button>
 </div>
 
 <section class="search-panel" data-search-panel="books">
-  <section class="search-hero card-surface">
+  <form class="search-hero card-surface" data-book-search role="search">
+    <label class="visually-hidden" for="book-query">Rechercher un livre</label>
     <div class="search-field search-field-large">
       <span data-icon="magnifying-glass" aria-hidden="true"></span
-      ><input type="search" placeholder="Titre, auteur, ISBN…" /><button
-        class="button button-primary"
-        type="button"
-      >
-        Rechercher
-      </button>
+      ><input id="book-query" name="query" type="search" placeholder="Titre, auteur, ISBN…" autocomplete="off" required /><button class="button button-primary" type="submit">Rechercher</button>
     </div>
     <div class="source-tags">
-      <span>Sources actives</span
-      ><span class="source-tag"><i></i> Open Library</span
-      ><span class="source-tag"><i></i> Gutenberg</span
-      ><button class="text-link" type="button">Gérer les sources</button>
+      <span>Sources actives</span><span id="active-source-tags"></span
+      ><a class="text-link" href="#sources" data-page="sources">Gérer les sources</a>
     </div>
-  </section>
-  <section class="content-section">
+  </form>
+  <section class="content-section" id="book-results" aria-live="polite">
     <div class="section-heading">
       <div>
-        <h2>Suggestions de recherche</h2>
-        <p>Quelques idées pour découvrir les catalogues.</p>
+        <h2>Idées de recherche</h2>
+        <p>Un clic lance la recherche.</p>
       </div>
     </div>
     <div class="suggestion-grid">
-      <button class="suggestion-card" type="button">
-        <span data-icon="sparkles" aria-hidden="true"></span><strong>Livres libres de droits</strong
-        ><small>Explorer Project Gutenberg</small><b data-icon="arrow-right" aria-hidden="true"></b></button
-      ><button class="suggestion-card" type="button">
-        <span data-icon="magnifying-glass" aria-hidden="true"></span><strong>Un titre précis</strong
-        ><small>Recherche dans Open Library</small><b data-icon="arrow-right" aria-hidden="true"></b></button
-      ><button class="suggestion-card" type="button">
-        <span data-icon="plus" aria-hidden="true"></span><strong>Importer un fichier</strong
-        ><small>EPUB, PDF ou CBZ depuis ton ordinateur</small><b data-icon="arrow-right" aria-hidden="true"></b>
+      <button class="suggestion-card" type="button" data-search-example="Jules Verne">
+        <span data-icon="sparkles" aria-hidden="true"></span><strong>Classiques libres de droits</strong
+        ><small>Jules Verne dans tous les catalogues</small><b data-icon="arrow-right" aria-hidden="true"></b></button
+      ><button class="suggestion-card" type="button" data-search-example="Victor Hugo">
+        <span data-icon="book-open" aria-hidden="true"></span><strong>Victor Hugo</strong
+        ><small>Œuvres et éditions disponibles</small><b data-icon="arrow-right" aria-hidden="true"></b></button
+      ><button class="suggestion-card" type="button" data-search-example="Christelle Dabos">
+        <span data-icon="magnifying-glass" aria-hidden="true"></span><strong>Un auteur précis</strong
+        ><small>Christelle Dabos</small><b data-icon="arrow-right" aria-hidden="true"></b>
       </button>
     </div>
   </section>
 </section>
 
-<section class="light-novel-layout" data-search-panel="light-novels" hidden>
-  <div class="light-novel-main">
-    <section class="search-hero card-surface">
-      <label class="visually-hidden" for="light-novel-query">Rechercher un light novel</label>
-      <div class="search-field search-field-large">
-        <span data-icon="magnifying-glass" aria-hidden="true"></span
-        ><input id="light-novel-query" type="search" placeholder="Titre, auteur ou série…" /><button
-          class="button button-primary"
-          type="button"
-        >
-          Rechercher
-        </button>
-      </div>
-      <div class="source-tags">
-        <span id="light-novel-source-count">1 source activée</span>
-        <span>pour les light novels</span>
-      </div>
-    </section>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <div>
-          <h2>Explorer les light novels</h2>
-          <p>Des pistes pour lancer ta recherche dans les sources dédiées.</p>
-        </div>
-      </div>
-      <div class="suggestion-grid">
-        <button class="suggestion-card" type="button">
-          <span data-icon="sparkles" aria-hidden="true"></span><strong>Fantasy & isekai</strong
-          ><small>Découvrir de nouveaux univers</small><b data-icon="arrow-right" aria-hidden="true"></b>
-        </button>
-        <button class="suggestion-card" type="button">
-          <span data-icon="book-open" aria-hidden="true"></span><strong>Séries populaires</strong
-          ><small>Retrouver une série à suivre</small><b data-icon="arrow-right" aria-hidden="true"></b>
-        </button>
-      </div>
-    </section>
-  </div>
-
-  <aside class="light-novel-sources card-surface" aria-labelledby="light-novel-sources-title">
-    <div class="section-heading">
-      <div>
-        <h2 id="light-novel-sources-title">Sources de light novels</h2>
-        <p>Gérées séparément des catalogues de livres.</p>
-      </div>
+<section class="search-panel" data-search-panel="light-novels" hidden>
+  <form class="search-hero card-surface" data-novel-search role="search">
+    <label class="visually-hidden" for="light-novel-query">Rechercher un light novel</label>
+    <div class="search-field search-field-large">
+      <span data-icon="magnifying-glass" aria-hidden="true"></span
+      ><input id="light-novel-query" name="query" type="search" placeholder="Titre, auteur ou série…" autocomplete="off" /><button class="button button-primary" type="submit">Rechercher</button>
     </div>
-    <div class="light-novel-source-list">
-      <div class="light-novel-source">
-        <span class="light-novel-source-copy"><strong>NovelFrance</strong><small>Romans en français</small></span>
-        <span class="status-pill success-pill">Activée</span>
-      </div>
-      <div class="light-novel-source">
-        <span class="light-novel-source-copy"><strong>MTL Novel</strong><small>Plugin à configurer</small></span>
-        <span class="status-pill muted-pill">À vérifier</span>
-      </div>
+    <div class="source-tags">
+      <span>Recherche dans tes dossiers locaux. Les connecteurs en ligne (NovelFrance…) ne sont pas encore disponibles.</span>
     </div>
-    <p class="light-novel-source-note">Ces sources ne changent pas celles utilisées pour les livres.</p>
-  </aside>
+  </form>
+  <section class="content-section" id="novel-results" aria-live="polite">
+    <div class="empty-state"><strong>Tes light novels</strong><p>Lance une recherche vide pour tous les afficher.</p></div>
+  </section>
 </section>

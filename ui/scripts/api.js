@@ -34,3 +34,71 @@ export function escapeHtml(value) {
       ],
   );
 }
+
+let catalogRequest = null;
+
+/** Shared catalog request: pages reuse it until the user asks for a refresh. */
+export function loadCatalog({ force = false } = {}) {
+  if (force || !catalogRequest) {
+    catalogRequest = apiGet("/api/library/catalog").then((catalog) => {
+      const count = document.querySelector('[data-page="library"] .nav-count');
+      if (count) count.textContent = (catalog.items || []).length.toLocaleString("fr-FR");
+      return catalog;
+    });
+    catalogRequest.catch(() => (catalogRequest = null));
+  }
+  return catalogRequest;
+}
+
+export function formatSize(bytes) {
+  if (!Number.isFinite(bytes)) return "";
+  const units = ["o", "Ko", "Mo", "Go", "To"];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${units[index]}`;
+}
+
+const relativeFormat = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
+
+export function formatRelative(unixSeconds) {
+  if (!unixSeconds) return "";
+  const seconds = unixSeconds - Date.now() / 1000;
+  const steps = [
+    [60, "second"],
+    [3600, "minute"],
+    [86400, "hour"],
+    [604800, "day"],
+    [2629800, "week"],
+    [31557600, "month"],
+  ];
+  for (const [limit, unit] of steps) {
+    if (Math.abs(seconds) < limit) {
+      const divisor = { second: 1, minute: 60, hour: 3600, day: 86400, week: 604800, month: 2629800 }[unit];
+      return relativeFormat.format(Math.round(seconds / divisor), unit);
+    }
+  }
+  return relativeFormat.format(Math.round(seconds / 31557600), "year");
+}
+
+export function progressLabel(value) {
+  if (!value || value.state === "unread") return "À lire";
+  if (value.state === "finished") return "Terminé";
+  if (value.state === "reading" && Number.isFinite(value.percent)) return `${Math.round(value.percent * 100)} % lu`;
+  if (value.state === "reading") return "En cours";
+  return "Progression inconnue";
+}
+
+/** Cover image, or a typographic placeholder tinted from the title. */
+export function coverMarkup(item) {
+  let hash = 0;
+  for (const char of item.title) hash = (hash * 31 + char.codePointAt(0)) % 360;
+  const placeholder = `<span class="cover-placeholder" style="--hue:${hash}"><b>${escapeHtml(item.title)}</b>${item.author ? `<small>${escapeHtml(item.author)}</small>` : ""}</span>`;
+  // The placeholder stays underneath: it shows while the cover loads and if extraction fails.
+  return item.cover_url
+    ? `${placeholder}<img class="cover-image" src="${escapeHtml(item.cover_url)}" alt="" loading="lazy" onerror="this.remove()" />`
+    : placeholder;
+}

@@ -1,4 +1,4 @@
-import { apiGet, escapeHtml } from "./api.js";
+import { apiGet, escapeHtml, formatSize } from "./api.js";
 
 export async function refreshDeviceSummary() {
   const label = document.querySelector("#vivlio-status-label");
@@ -14,11 +14,10 @@ export async function refreshDeviceSummary() {
     dot?.classList.toggle("muted", !device.connected);
     volume.textContent = device.name || "USB";
     space.textContent = device.free_bytes == null ? "Espace indisponible" : `${formatSize(device.free_bytes)} libres`;
-    if (device.total_bytes && device.free_bytes != null) {
-      const used = Math.max(0, 100 - (device.free_bytes / device.total_bytes) * 100);
-      bar.style.width = `${used}%`;
-    }
-  } catch (error) {
+    const used = device.total_bytes && device.free_bytes != null
+      ? Math.max(0, 100 - (device.free_bytes / device.total_bytes) * 100) : 0;
+    bar.style.width = `${used}%`;
+  } catch {
     label.textContent = "État de la liseuse indisponible";
     space.textContent = "";
   }
@@ -57,16 +56,4 @@ export async function initializeDevicePage() {
 
   refresh?.addEventListener("click", render);
   await render();
-}
-
-function formatSize(bytes) {
-  if (!Number.isFinite(bytes)) return "";
-  const units = ["o", "Ko", "Mo", "Go", "To"];
-  let value = bytes;
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index += 1;
-  }
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${units[index]}`;
 }

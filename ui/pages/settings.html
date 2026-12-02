@@ -9,11 +9,11 @@
 </section>
 <div class="settings-layout">
   <nav class="settings-nav">
-    <a class="selected" href="#library-settings">Bibliothèque</a
-    ><a href="#appearance-settings">Apparence</a
-    ><a href="#device-settings">Liseuse</a
-    ><a href="#backup-settings">Sauvegardes</a
-    ><a href="#about-settings">À propos</a>
+    <button type="button" class="selected" data-scroll-to="library-settings">Bibliothèque</button
+    ><button type="button" data-scroll-to="device-settings">Liseuse</button
+    ><button type="button" data-scroll-to="plugin-settings">Plugins KOReader</button
+    ><button type="button" data-scroll-to="appearance-settings">Apparence</button
+    ><button type="button" data-scroll-to="about-settings">À propos</button>
   </nav>
   <div class="settings-content">
     <section class="settings-section" id="library-settings">
@@ -33,7 +33,7 @@
         <h2>Liseuse</h2>
         <p>Choisis le volume Vivlio monté en USB. Libris le lira sans modifier ses fichiers.</p>
       </div>
-      <div id="device-settings-status" class="path-field"></div>
+      <div id="device-settings-status" class="path-field">Recherche de la liseuse…</div>
       <button class="button button-subtle" type="button" data-select-vivlio>
         <span data-icon="device-tablet" aria-hidden="true"></span> Choisir la liseuse
       </button>
@@ -53,9 +53,9 @@
         <p>Choisis le thème utilisé par Libris.</p>
       </div>
       <div class="theme-options">
-        <button class="theme-choice" data-set-theme="light">
+        <button class="theme-choice" type="button" data-set-theme="light">
           <span class="theme-preview light-preview"></span>Clair</button
-        ><button class="theme-choice selected" data-set-theme="dark">
+        ><button class="theme-choice selected" type="button" data-set-theme="dark">
           <span class="theme-preview dark-preview"></span>Sombre
         </button>
       </div>
@@ -63,7 +63,7 @@
     <section class="settings-section" id="about-settings">
       <div>
         <h2>À propos de Libris</h2>
-        <p>Interface de démonstration, backend en cours de réécriture.</p>
+        <p>Bibliothèque locale en lecture seule pour liseuses Vivlio et KOReader.</p>
       </div>
       <div class="about-version">
         <span class="brand-mark small-mark">L</span

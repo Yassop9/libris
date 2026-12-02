@@ -1,0 +1,175 @@
+import { coverMarkup, escapeHtml, loadCatalog } from "./api.js";
+import { renderIcons } from "./icons.js";
+
+const sourcesKey = "libris-sources";
+const catalogs = {
+  openlibrary: {
+    name: "Open Library",
+    async search(query) {
+      const url = `https://openlibrary.org/search.json?limit=24&fields=key,title,author_name,first_publish_year,cover_i&q=${encodeURIComponent(query)}`;
+      const data = await fetchJson(url);
+      return (data.docs || []).map((doc) => ({
+        title: doc.title,
+        author: (doc.author_name || []).slice(0, 2).join(", "),
+        detail: doc.first_publish_year ? `Publié en ${doc.first_publish_year}` : "",
+        cover: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : null,
+        link: `https://openlibrary.org${doc.key}`,
+        source: "Open Library",
+      }));
+    },
+  },
+  gutenberg: {
+    name: "Project Gutenberg",
+    async search(query) {
+      const url = `https://gutendex.com/books/?search=${encodeURIComponent(query)}`;
+      const data = await fetchJson(url);
+      return (data.results || []).slice(0, 24).map((book) => ({
+        title: book.title,
+        author: (book.authors || []).map((author) => author.name).slice(0, 2).join(", "),
+        detail: book.languages?.length ? `Langue : ${book.languages.join(", ").toUpperCase()}` : "",
+        cover: book.formats?.["image/jpeg"] || null,
+        link: `https://www.gutenberg.org/ebooks/${book.id}`,
+        download: book.formats?.["application/epub+zip"] || null,
+        source: "Gutenberg",
+      }));
+    },
+  },
+};
+
+async function fetchJson(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`Réponse ${response.status}`);
+  return response.json();
+}
+
+export function enabledSources() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(sourcesKey));
+    if (stored && typeof stored === "object") return { openlibrary: stored.openlibrary !== false, gutenberg: stored.gutenberg !== false };
+  } catch {}
+  return { openlibrary: true, gutenberg: true };
+}
+
+function saveSources(value) {
+  localStorage.setItem(sourcesKey, JSON.stringify(value));
+}
+
+const normalize = (text) => String(text || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+function resultCard(result, owned) {
+  const cover = coverMarkup({ title: result.title, author: result.author }) + (result.cover
+    ? `<img class="cover-image" src="${escapeHtml(result.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />`
+    : "");
+  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="status-pill success-pill">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? `<a class="button button-primary" href="${escapeHtml(result.download)}" target="_blank" rel="noopener noreferrer"><span data-icon="arrow-down-tray" aria-hidden="true"></span> EPUB</a>` : ""}</span></div></article>`;
+}
+
+export function initializeSearch() {
+  const root = document.querySelector("#page-content");
+  const modeButtons = root.querySelectorAll("[data-search-mode]");
+  const panels = root.querySelectorAll("[data-search-panel]");
+  const form = root.querySelector("[data-book-search]");
+  const results = root.querySelector("#book-results");
+  const tags = root.querySelector("#active-source-tags");
+  const novelForm = root.querySelector("[data-novel-search]");
+  const novelResults = root.querySelector("#novel-results");
+  if (!form || !results) return;
+
+  modeButtons.forEach((button) => button.addEventListener("click", () => {
+    modeButtons.forEach((item) => {
+      item.classList.toggle("active", item === button);
+      item.setAttribute("aria-pressed", String(item === button));
+    });
+    panels.forEach((panel) => (panel.hidden = panel.dataset.searchPanel !== button.dataset.searchMode));
+  }));
+
+  const sources = enabledSources();
+  const active = Object.entries(catalogs).filter(([id]) => sources[id]);
+  tags.innerHTML = active.length
+    ? active.map(([, source]) => `<span class="source-tag"><i></i> ${escapeHtml(source.name)}</span>`).join("")
+    : `<span class="source-tag source-tag-off">Aucune source activée</span>`;
+
+  let searchId = 0;
+  const runSearch = async (query, only) => {
+    const chosen = active.filter(([id]) => !only || id === only);
+    if (!chosen.length) {
+      results.innerHTML = `<div class="empty-state"><strong>Aucune source activée</strong><p>Active au moins un catalogue pour lancer une recherche.</p><a class="button button-subtle" href="#sources" data-page="sources">Gérer les sources</a></div>`;
+      return;
+    }
+    const id = ++searchId;
+    const owned = new Set(((await loadCatalog().catch(() => null))?.items || []).map((item) => normalize(item.title)));
+    const found = [];
+    const failures = [];
+    let pending = chosen.length;
+    // Each catalog shows its results as soon as it answers; a slow one does not hold the others.
+    const render = () => {
+      if (id !== searchId) return;
+      const warning = failures.length ? `<p class="search-warning">${escapeHtml(failures.join(", "))} n’a pas répondu. Réessaie plus tard ou vérifie ta connexion internet.</p>` : "";
+      const waiting = pending ? ` · recherche en cours dans ${pending} catalogue${pending > 1 ? "s" : ""}…` : "";
+      results.innerHTML = found.length
+        ? `${warning}<p class="search-count">${found.length} résultat${found.length > 1 ? "s" : ""}${waiting}</p><div class="search-results">${found.map((result) => resultCard(result, owned.has(normalize(result.title)))).join("")}</div>`
+        : pending
+          ? `${warning}<div class="empty-state">Recherche de « ${escapeHtml(query)} »…</div>`
+          : `${warning}<div class="empty-state"><strong>Aucun résultat</strong><p>Essaie un autre titre, un auteur ou un ISBN.</p></div>`;
+      renderIcons(results);
+    };
+    render();
+    await Promise.all(chosen.map(async ([, source]) => {
+      try {
+        found.push(...(await source.search(query)));
+      } catch {
+        failures.push(source.name);
+      }
+      pending -= 1;
+      render();
+    }));
+  };
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const query = form.elements.query.value.trim();
+    if (query) runSearch(query);
+  });
+  root.querySelectorAll("[data-search-example]").forEach((button) => button.addEventListener("click", () => {
+    form.elements.query.value = button.dataset.searchExample;
+    runSearch(button.dataset.searchExample, button.dataset.searchSource);
+  }));
+
+  novelForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const query = normalize(novelForm.elements.query.value);
+    try {
+      const { items = [] } = await loadCatalog();
+      const novels = items.filter((item) => item.content_kind === "light_novel" && normalize(`${item.title} ${item.series} ${item.author}`).includes(query));
+      novelResults.innerHTML = novels.length
+        ? `<div class="search-results">${novels.map((item) => `<a class="search-result" href="#library" data-page="library" data-library-focus="${escapeHtml(item.id)}"><span class="search-result-cover">${coverMarkup(item)}</span><div class="search-result-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || "")}</small><span class="search-result-meta"><span class="status-pill success-pill">${item.copies.length} fichier${item.copies.length > 1 ? "s" : ""}</span></span></div></a>`).join("")}</div>`
+        : `<div class="empty-state"><strong>Aucun light novel trouvé</strong><p>Aucun fichier correspondant dans tes dossiers.</p></div>`;
+    } catch (error) {
+      novelResults.innerHTML = `<div class="empty-state"><strong>Recherche impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
+    }
+  });
+}
+
+export function initializeSources() {
+  const root = document.querySelector("#page-content");
+  const summary = root.querySelector("#source-summary-count");
+  if (!summary) return;
+  const sources = enabledSources();
+  const render = () => {
+    const count = Object.values(sources).filter(Boolean).length;
+    summary.textContent = `${count} source${count > 1 ? "s" : ""} activée${count > 1 ? "s" : ""}`;
+    root.querySelectorAll("[data-source-toggle]").forEach((toggle) => {
+      const on = sources[toggle.dataset.sourceToggle];
+      toggle.classList.toggle("on", on);
+      toggle.setAttribute("aria-checked", String(on));
+      const pill = toggle.closest(".source-card").querySelector(".status-pill");
+      pill.textContent = on ? "Activée" : "Désactivée";
+      pill.className = `status-pill ${on ? "success-pill" : "muted-pill"}`;
+    });
+  };
+  root.querySelectorAll("[data-source-toggle]").forEach((toggle) => toggle.addEventListener("click", () => {
+    sources[toggle.dataset.sourceToggle] = !sources[toggle.dataset.sourceToggle];
+    saveSources(sources);
+    render();
+  }));
+  render();
+}

@@ -1,3 +1,5 @@
+import { renderIcons } from "./icons.js";
+
 const themeKey = "libris-theme";
 
 export function initializeTheme() {
@@ -21,6 +23,16 @@ export function initializeTheme() {
 }
 
 export function updateThemeChoices() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  document.querySelectorAll("[data-theme-toggle]").forEach((toggle) => {
+    const icon = toggle.querySelector("[data-icon]");
+    if (icon && icon.dataset.icon !== (dark ? "sun" : "moon")) {
+      icon.dataset.icon = dark ? "sun" : "moon";
+      renderIcons(toggle);
+    }
+    toggle.setAttribute("aria-label", dark ? "Passer au thème clair" : "Passer au thème sombre");
+    toggle.title = toggle.getAttribute("aria-label");
+  });
   document.querySelectorAll("[data-set-theme]").forEach((button) => {
     const selected = button.dataset.setTheme === document.documentElement.dataset.theme;
     button.classList.toggle("selected", selected);

@@ -2,60 +2,42 @@
   <div>
     <p class="eyebrow">CONNECTEURS</p>
     <h1>Sources</h1>
-    <p class="page-intro">
-      Choisis les catalogues utilisés pendant tes recherches.
-    </p>
+    <p class="page-intro">Choisis les catalogues en ligne utilisés par la recherche.</p>
   </div>
-  <button class="button button-primary" type="button">
-    <span data-icon="plus" aria-hidden="true"></span> Ajouter une source
-  </button>
+  <a class="button button-primary" href="#search" data-page="search">
+    <span data-icon="magnifying-glass" aria-hidden="true"></span> Rechercher
+  </a>
 </section>
 <section class="source-summary card-surface">
   <span class="source-summary-icon" data-icon="circle-stack" aria-hidden="true"></span
-  ><span
-    ><strong>2 sources activées</strong
-    ><small
-      >Les recherches parcourent seulement les sources cochées.</small
-    ></span
-  ><button class="button button-subtle" type="button">Voir les exemples</button>
+  ><span><strong id="source-summary-count">—</strong><small>Les recherches interrogent seulement les sources activées. Ce choix est gardé sur cet ordinateur.</small></span>
 </section>
 <section class="source-grid">
   <article class="source-card">
     <div class="source-card-top">
-      <span class="source-logo open-library">OL</span
-      ><span class="status-pill success-pill">Activée</span>
+      <span class="source-logo open-library">OL</span><span class="status-pill success-pill">Activée</span>
     </div>
     <h2>Open Library</h2>
-    <p>
-      Catalogue de livres avec couvertures et informations bibliographiques.
-    </p>
+    <p>Catalogue de livres avec couvertures et informations bibliographiques.</p>
     <div class="source-card-foot">
       <span>Catalogue public</span
-      ><button class="toggle-switch on" aria-label="Open Library activée">
-        <i></i>
-      </button>
+      ><button class="toggle-switch on" type="button" role="switch" aria-checked="true" aria-label="Activer Open Library" data-source-toggle="openlibrary"><i></i></button>
     </div>
   </article>
   <article class="source-card">
     <div class="source-card-top">
-      <span class="source-logo gutenberg">G</span
-      ><span class="status-pill success-pill">Activée</span>
+      <span class="source-logo gutenberg">G</span><span class="status-pill success-pill">Activée</span>
     </div>
     <h2>Project Gutenberg</h2>
-    <p>Livres du domaine public disponibles en téléchargement.</p>
+    <p>Livres du domaine public, téléchargeables en EPUB.</p>
     <div class="source-card-foot">
       <span>Livres libres</span
-      ><button class="toggle-switch on" aria-label="Project Gutenberg activé">
-        <i></i>
-      </button>
+      ><button class="toggle-switch on" type="button" role="switch" aria-checked="true" aria-label="Activer Project Gutenberg" data-source-toggle="gutenberg"><i></i></button>
     </div>
   </article>
   <article class="source-card source-card-add">
     <span class="add-source-icon" data-icon="plus" aria-hidden="true"></span>
-    <h2>Ajouter un connecteur</h2>
-    <p>Configure un catalogue OPDS, une API JSON ou un plugin.</p>
-    <button class="button button-subtle" type="button">
-      Configurer une source
-    </button>
+    <h2>Autres connecteurs</h2>
+    <p>Les catalogues OPDS et les sources de light novels arriveront dans une prochaine version.</p>
   </article>
 </section>

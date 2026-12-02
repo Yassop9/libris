@@ -1,10 +1,17 @@
-import { apiDelete, apiGet, apiPost, escapeHtml } from "./api.js";
+import { apiDelete, apiGet, apiPost, escapeHtml, loadCatalog } from "./api.js";
+import { renderIcons } from "./icons.js";
 import { refreshDeviceSummary } from "./device.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
   const addButton = document.querySelector("[data-add-library-root]");
   if (!list || !addButton) return;
+
+  const sectionLinks = document.querySelectorAll("[data-scroll-to]");
+  sectionLinks.forEach((link) => link.addEventListener("click", () => {
+    document.getElementById(link.dataset.scrollTo)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    sectionLinks.forEach((item) => item.classList.toggle("selected", item === link));
+  }));
 
   async function renderRoots() {
     const data = await apiGet("/api/library/roots");
@@ -16,10 +23,13 @@ export async function initializeSettings() {
           )
           .join("")
       : `<div><span><strong>Aucun dossier ajouté</strong><small>Ajoute le dossier de ta bibliothèque ou d’un disque externe.</small></span></div>`;
+    renderIcons(list);
     list.querySelectorAll("[data-remove-library-root]").forEach((button) => {
       button.addEventListener("click", async () => {
         try {
+          button.disabled = true;
           await apiDelete("/api/library/roots", { id: button.dataset.removeLibraryRoot });
+          loadCatalog({ force: true }).catch(() => {});
           await renderRoots();
         } catch (error) {
           showMessage(list, error.message);
@@ -32,7 +42,10 @@ export async function initializeSettings() {
     addButton.disabled = true;
     try {
       const result = await apiPost("/api/library/roots/select");
-      if (!result.cancelled) await renderRoots();
+      if (!result.cancelled) {
+        loadCatalog({ force: true }).catch(() => {});
+        await renderRoots();
+      }
     } catch (error) {
       showMessage(list, error.message);
     } finally {
@@ -49,6 +62,7 @@ export async function initializeSettings() {
       const result = await apiPost("/api/device/select");
       if (result.cancelled) return;
       deviceStatus.textContent = result.path || "Vivlio détectée";
+      loadCatalog({ force: true }).catch(() => {});
       await refreshDeviceSummary();
       renderPlugins(await apiGet("/api/device/plugins"));
     } catch (error) {
