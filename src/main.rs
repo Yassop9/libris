@@ -1,8 +1,12 @@
 mod api;
+mod backup;
 mod config;
+mod journal;
 mod library;
+mod notes;
 mod platform;
 mod server;
+mod store;
 
 fn main() {
     if let Err(error) = server::run() {
