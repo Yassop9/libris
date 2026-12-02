@@ -8,10 +8,6 @@ use serde_json::Value;
 
 pub const STATUS_QUERY: &str =
     "{ aboutServer { version } mangas(condition:{inLibrary:true}){ totalCount } }";
-#[cfg(test)]
-pub const MANGAS_QUERY: &str = "{ mangas(condition:{inLibrary:true}){ nodes { id title downloadCount unreadCount source { displayName } } } }";
-#[cfg(test)]
-pub const DOWNLOADED_QUERY: &str = "{ chapters(condition:{isDownloaded:true}){ nodes { id name chapterNumber manga { id title source { displayName } } } } }";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ServerStatus {
