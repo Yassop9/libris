@@ -1,4 +1,6 @@
-import { apiDelete, apiGet, apiPost, apiPostBytes, escapeHtml, formatRelative } from "./api.js";
+import { apiDelete, apiGet, apiPost, apiPostBytes, coverMarkup, escapeHtml, formatRelative, loadCatalog } from "./api.js";
+import { metricCard } from "./components.js";
+import { renderIcons } from "./icons.js";
 import { toast, withBusy } from "./ui-kit.js";
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -11,10 +13,13 @@ export async function initializeStatistics() {
   let view = "koreader";
   let koreader = null;
   let tachimanga = null;
+  let covers = null;
   root.innerHTML = `<div class="stats-views" role="group" aria-label="Source des statistiques">${VIEWS.map(([id, label]) => `<button class="filter-chip" type="button" data-stats-view="${id}">${label}</button>`).join("")}</div><div id="stats-view" aria-live="polite"></div>`;
   const panel = root.querySelector("#stats-view");
   // Each source loads once per visit; a failure of one never hides the other.
   const loadKoreader = () => (koreader ||= apiGet("/api/stats").catch((error) => ({ available: false, message: error.message })));
+  // Covers are decorative: a catalog failure falls back to placeholders.
+  const loadCovers = () => (covers ||= loadCatalog().then((c) => new Map((c.items || []).map((item) => [item.id, item]))).catch(() => new Map()));
   const loadTachimanga = (force = false) => (!force && tachimanga) || (tachimanga = apiGet("/api/tachimanga"));
   const show = async () => {
     root.querySelectorAll("[data-stats-view]").forEach((button) => {
@@ -28,16 +33,19 @@ export async function initializeStatistics() {
       let html;
       if (view === "koreader") {
         const data = await loadKoreader();
-        html = data.available ? render(data.stats) : `<div class="empty-state"><strong>Statistiques indisponibles</strong><p>${escapeHtml(data.message)}</p></div>`;
+        html = data.available ? render(data.stats, await loadCovers()) : `<div class="empty-state"><strong>Statistiques indisponibles</strong><p>${escapeHtml(data.message || "Branche la liseuse pour lire tes statistiques KOReader.")}</p><button class="button" type="button" data-stats-retry>Réessayer</button></div>`;
       } else if (view === "tachimanga") {
         html = renderTachimanga(await loadTachimanga());
       } else {
         html = renderGlobal(await loadKoreader(), await loadTachimanga());
       }
-      if (current === view && panel.isConnected) panel.innerHTML = html;
+      if (current === view && panel.isConnected) {
+        panel.innerHTML = html;
+        renderIcons(panel);
+      }
     } catch (error) {
       tachimanga = null;
-      if (panel.isConnected) panel.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
+      if (panel.isConnected) panel.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p><button class="button" type="button" data-stats-retry>Réessayer</button></div>`;
     }
   };
   async function changeLink(control, task) {
@@ -55,6 +63,11 @@ export async function initializeStatistics() {
     const tab = event.target.closest("[data-stats-view]");
     if (tab) {
       view = tab.dataset.statsView;
+      return show();
+    }
+    if (event.target.closest("[data-stats-retry]")) {
+      koreader = null;
+      tachimanga = null;
       return show();
     }
     if (event.target.closest("[data-tm-file]")) return root.querySelector("[data-tm-input]").click();
@@ -154,20 +167,25 @@ function renderGlobal(koreader, tachimanga) {
       <article class="metric-card">${importButton()}<span class="metric-foot">Ajoute une sauvegarde plus récente.</span></article>
     </section>
     <article class="chart-card">
+      ${heading("Répartition par source", "Part du temps de lecture total")}
+      ${shareRow("KOReader", koTotal, koTotal + (tachimanga.total_seconds || 0))}
+      ${shareRow("Tachimanga", tachimanga.total_seconds || 0, koTotal + (tachimanga.total_seconds || 0))}
+    </article>
+    <article class="chart-card">
       ${heading("Temps de lecture combiné", "KOReader + Tachimanga · par jour · 30 derniers jours")}
       ${bars(combined, (day, index) => (index % 5 === 4 ? Number(day.day.slice(8)) : ""))}
       <p class="chart-note">Survole une barre pour voir la part de chaque source. Les jours KOReader sont en heure locale du Mac ; ceux de Tachimanga sont ceux de l’iPhone, donc un jour peut différer autour de minuit.</p>
     </article>`;
 }
 
-function render(stats) {
+function render(stats, covers) {
   const { sessions, streak, best_day: bestDay } = stats;
   const books = stats.books.filter((book) => book.seconds || book.pages);
   return `
     <section class="metric-grid">
       ${metric("Temps de lecture", formatDuration(stats.total_seconds), `${formatNumber(stats.days.length)} jours avec lecture`)}
       ${metric("Pages lues", formatNumber(stats.total_pages), "Pages distinctes")}
-      ${metric("Série en cours", `${formatNumber(streak.current_days)} <small>j</small>`, `Record : ${formatNumber(streak.best_days)} jours`)}
+      ${metric("Série en cours", `${formatNumber(streak.current_days)} j`, `Record : ${formatNumber(streak.best_days)} jours`)}
       ${metric("Sessions", formatNumber(sessions.count), `≈ ${formatDuration(sessions.average_seconds)} en moyenne`)}
     </section>
     <section class="dashboard-bottom stats-layout">
@@ -178,10 +196,18 @@ function render(stats) {
       </article>
       <article class="chart-card">
         ${heading("Livres les plus lus", "Temps et pages enregistrés")}
-        <div class="file-list">${books.length ? books.slice(0, 10).map(bookRow).join("") : `<div class="empty-state">Aucun livre suivi dans la base.</div>`}</div>
+        <div class="file-list">${books.length ? books.slice(0, 10).map((book) => bookRow(book, covers.get(book.work_id))).join("") : `<div class="empty-state">Aucun livre suivi dans la base.</div>`}</div>
       </article>
     </section>
     <section class="dashboard-bottom">
+      <article class="chart-card">
+        ${heading("Records", "Tes meilleurs moments de lecture")}
+        <div class="stats-records">
+          ${record("Meilleur jour", bestDay ? `${formatDuration(bestDay.seconds)} · ${formatNumber(bestDay.pages)} p.` : "—", bestDay ? formatDate(bestDay.date) : "Pas encore de lecture")}
+          ${record("Plus longue série", `${formatNumber(streak.best_days)} jours`, `En cours : ${formatNumber(streak.current_days)} j`)}
+          ${record("Plus longue session", formatDuration(sessions.longest_seconds), `${formatNumber(sessions.count)} sessions au total`)}
+        </div>
+      </article>
       <article class="chart-card">
         ${heading("Heures de lecture", "Total par heure de la journée")}
         ${bars(stats.hours.map((seconds, hour) => ({ seconds, date: `${hour} h` })), (item, index) => (index % 3 ? "" : index))}
@@ -194,8 +220,11 @@ function render(stats) {
     <p class="chart-note">Chaque page compte au plus ${formatNumber(stats.max_page_seconds)} s, comme dans KOReader. Une pause de plus de 10 min commence une nouvelle session ; une série compte les jours d’au moins 1 min de lecture.</p>`;
 }
 
-function metric(label, value, foot) {
-  return `<article class="metric-card"><span class="metric-label">${label}</span><strong>${value}</strong><span class="metric-foot">${escapeHtml(foot)}</span></article>`;
+const ICONS = { "Temps de lecture": ["clock", "blue"], "Temps total": ["clock", "blue"], "Pages lues": ["book-open", "violet"], "Série en cours": ["arrow-trending-up", "green"], Sessions: ["sparkles", "amber"], KOReader: ["device-tablet", "green"], Tachimanga: ["book-open", "violet"], "Œuvres": ["book-open", "violet"], "Chapitres lus": ["arrow-trending-up", "green"] };
+
+function metric(label, value, detail) {
+  const [icon, tone] = ICONS[label] || ["clock", "blue"];
+  return metricCard({ label, value, detail, icon, tone });
 }
 
 function heading(title, subtitle) {
@@ -210,13 +239,23 @@ function bars(items, label) {
     .join("")}</div>`;
 }
 
-function bookRow(book) {
+function shareRow(label, seconds, total) {
+  const percent = total ? Math.round((seconds / total) * 100) : 0;
+  return `<div class="stats-share"><span class="badge badge-muted">${escapeHtml(label)}</span><span class="book-progress" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></span><span class="file-size">${formatDuration(seconds)} · ${percent} %</span></div>`;
+}
+
+function record(label, value, detail) {
+  return `<div class="card-surface stats-record"><span class="metric-label">${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(detail)}</small></div>`;
+}
+
+function bookRow(book, item) {
   // KOReader writes "N/A" when the book has no author.
   const authors = book.authors && book.authors !== "N/A" ? book.authors : "Auteur inconnu";
   const when = book.last_read_unix ? ` · ${formatRelative(book.last_read_unix)}` : "";
   const title = escapeHtml(book.title || "Titre inconnu");
   const name = book.work_id ? `<a class="text-link" href="#library/${encodeURIComponent(book.work_id)}">${title}</a>` : title;
-  return `<div><span><strong>${name}</strong><small>${escapeHtml(authors + when)}</small></span><span class="file-size">${formatDuration(book.seconds)} · ${formatNumber(book.pages)} p.</span></div>`;
+  const cover = coverMarkup({ title: book.title || "?", cover_url: item?.cover_url });
+  return `<div><span class="recent-cover" aria-hidden="true">${cover}</span><span><strong>${name}</strong><small>${escapeHtml(authors + when)}</small></span><span class="file-size">${formatDuration(book.seconds)} · ${formatNumber(book.pages)} p.</span></div>`;
 }
 
 /** Fills days without reading so the chart shows real gaps. */

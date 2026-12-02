@@ -573,6 +573,15 @@ summary.journal-head { cursor: pointer; }
 
 /* === Tachimanga === */
 .stats-views { display: flex; gap: 6px; margin-bottom: 16px; }
+.stats-records { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stats-record { display: grid; gap: 4px; min-width: 0; padding: 12px 14px; }
+.stats-record strong { font-size: 18px; }
+.stats-record small { color: var(--muted); font-size: 12px; }
+.stats-share { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.stats-share .book-progress { flex: 1; }
+.stats-views { flex-wrap: wrap; }
+.stats-layout .recent-cover { overflow: hidden; position: relative; }
+@media (max-width: 640px) { .stats-records { grid-template-columns: 1fr; } .stats-share { flex-wrap: wrap; } }
 .tm-works select { margin-top: 6px; max-width: 100%; min-height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; }
 .tm-works small .filter-chip { margin-left: 4px; border-color: var(--border); }
 
