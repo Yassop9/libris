@@ -9,6 +9,8 @@ pub struct InstalledPlugin {
     pub name: String,
     pub enabled: bool,
     pub repository: Option<String>,
+    pub version: Option<String>,
+    pub description: Option<String>,
 }
 
 pub fn list_plugins(koreader_root: &Path) -> io::Result<Vec<InstalledPlugin>> {
@@ -31,6 +33,8 @@ pub fn list_plugins(koreader_root: &Path) -> io::Result<Vec<InstalledPlugin>> {
             let name =
                 lua_string_field(&metadata, "name").unwrap_or_else(|| directory_name.to_owned());
             InstalledPlugin {
+                version: lua_string_field(&metadata, "version"),
+                description: lua_description(&metadata),
                 enabled: !disabled.contains(&name),
                 repository: lua_string_field(&metadata, "repository")
                     .or_else(|| lua_string_field(&metadata, "url"))
@@ -90,7 +94,7 @@ fn lua_key(line: &str) -> Option<String> {
     Some(line[first..end].to_owned())
 }
 
-fn lua_string_field(source: &str, field: &str) -> Option<String> {
+pub(super) fn lua_string_field(source: &str, field: &str) -> Option<String> {
     source.split([',', '\n']).find_map(|line| {
         let line = line.trim().trim_start_matches('{').trim();
         let rest = line.strip_prefix(field)?.trim_start();
@@ -104,9 +108,59 @@ fn lua_string_field(source: &str, field: &str) -> Option<String> {
     })
 }
 
+/// Reads `description = "..."`, `_("...")` or `_([[...]])`, possibly spanning lines.
+fn lua_description(source: &str) -> Option<String> {
+    let mut from = 0;
+    let rest = loop {
+        let at = from + source[from..].find("description")?;
+        from = at + "description".len();
+        if let Some(rest) = source[from..].trim_start().strip_prefix('=') {
+            break rest.trim_start();
+        }
+    };
+    let rest = match rest.strip_prefix("_(") {
+        Some(inner) => inner.trim_start(),
+        None => rest,
+    };
+    let text = if let Some(body) = rest.strip_prefix("[[") {
+        &body[..body.find("]]")?]
+    } else {
+        let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+        let body = &rest[1..];
+        let mut end = None;
+        let mut escaped = false;
+        for (index, ch) in body.char_indices() {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == quote {
+                end = Some(index);
+                break;
+            }
+        }
+        &body[..end?]
+    };
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!text.is_empty()).then_some(text)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::list_plugins;
+    use super::{list_plugins, lua_description};
+
+    #[test]
+    fn reads_version_and_descriptions() {
+        let multi =
+            "return {\n version = \"1.4.0\",\n description = _(\n [[Customize\n  looks.]]),\n}";
+        assert_eq!(lua_description(multi).as_deref(), Some("Customize looks."));
+        assert_eq!(
+            lua_description("description = _(\"Dim it.\"),").as_deref(),
+            Some("Dim it.")
+        );
+        assert_eq!(lua_description("fullname = _(\"x\")"), None);
+    }
+
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
