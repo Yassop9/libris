@@ -21,6 +21,18 @@
     <div id="device-plugins-backups" class="file-list"></div>
   </details>
 </section>
+<section class="content-section" id="device-retrieve-section" hidden>
+  <div class="section-heading">
+    <div><h2>Livres sur la liseuse</h2><p>Copie les livres de la Vivlio vers ta bibliothèque Mac.</p></div>
+  </div>
+  <div class="retrieve-bar">
+    <label><input type="checkbox" id="retrieve-all" /> Tout sélectionner</label>
+    <label><input type="checkbox" id="retrieve-only-absent" checked /> Absents seulement</label>
+    <button class="button button-primary" type="button" id="retrieve-copy" disabled>Copier vers le Mac (0)</button>
+    <p class="retrieve-note">Copie uniquement : rien n’est supprimé de la liseuse. <a class="text-link" href="#activity" data-page="activity">Voir l’activité</a></p>
+  </div>
+  <div id="retrieve-list" class="file-list" aria-live="polite"></div>
+</section>
 <section class="content-section" id="device-files-section">
   <details class="files-fold" id="device-files">
     <summary class="section-heading">

@@ -47,11 +47,29 @@ pub fn check_name(name: &str) -> Result<(String, String), String> {
     Ok((stem.to_owned(), ext))
 }
 
+/// How the destination file is named: `keep_name` keeps the original file name (only the folder is
+/// classified); `suffix` is appended to the stem (" (Vivlio)").
+#[derive(Clone, Copy, Default)]
+pub struct Naming<'a> {
+    pub keep_name: bool,
+    pub suffix: &'a str,
+}
+
 pub fn import(
     root: &Path,
     name: &str,
     body: &mut dyn Read,
     limit: u64,
+) -> Result<Imported, String> {
+    import_with(root, name, body, limit, Naming::default())
+}
+
+pub fn import_with(
+    root: &Path,
+    name: &str,
+    body: &mut dyn Read,
+    limit: u64,
+    naming: Naming,
 ) -> Result<Imported, String> {
     let (stem, ext) = check_name(name)?;
     if !root.is_dir() {
@@ -60,7 +78,7 @@ pub fn import(
     // Staged inside the root (hidden, so scans skip it) to keep the final move on one volume.
     let staging = root.join(format!(".libris-import-{}", crate::store::new_id()));
     fs::create_dir(&staging).map_err(|e| format!("Création du dossier impossible : {e}"))?;
-    let result = stage_and_place(root, &staging, name, &stem, &ext, body, limit);
+    let result = stage_and_place(root, &staging, (name, &stem, &ext), body, limit, naming);
     let _ = fs::remove_dir_all(&staging);
     result
 }
@@ -68,11 +86,10 @@ pub fn import(
 fn stage_and_place(
     root: &Path,
     staging: &Path,
-    name: &str,
-    stem: &str,
-    ext: &str,
+    (name, stem, ext): (&str, &str, &str),
     body: &mut dyn Read,
     limit: u64,
+    naming: Naming,
 ) -> Result<Imported, String> {
     let staged = staging.join(name);
     let io_err = |e: io::Error| format!("Écriture impossible : {e}");
@@ -114,7 +131,14 @@ fn stage_and_place(
         );
     }
 
-    let wanted = classify(&staged, stem, ext, name);
+    let mut wanted = classify(&staged, stem, ext, name);
+    if naming.keep_name {
+        wanted = wanted.with_file_name(name);
+    }
+    if !naming.suffix.is_empty() {
+        let kept = wanted.file_stem().unwrap_or_default().to_string_lossy();
+        wanted = wanted.with_file_name(format!("{kept}{}.{ext}", naming.suffix));
+    }
     // One import places at a time so two uploads can't pick the same free name.
     static PLACE: Mutex<()> = Mutex::new(());
     let _guard = PLACE.lock().unwrap_or_else(|p| p.into_inner());
