@@ -1,5 +1,6 @@
 mod data;
 mod device;
+mod duplicates;
 mod library;
 mod plugins;
 mod stats;
@@ -68,7 +69,8 @@ pub fn handle(mut request: Request) {
         .or_else(|| transfer::route(&method, &path, &mut request))
         .or_else(|| tachimanga::route(&method, &path, &mut request))
         .or_else(|| plugins::route(&method, &path, &mut request))
-        .or_else(|| suwayomi::route(&method, &path, &mut request));
+        .or_else(|| suwayomi::route(&method, &path, &mut request))
+        .or_else(|| duplicates::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,

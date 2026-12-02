@@ -3,9 +3,12 @@ use std::path::PathBuf;
 
 pub mod catalog;
 pub mod covers;
+pub mod duplicates;
 pub mod fingerprint;
+pub mod import;
 pub mod md5;
 pub mod metadata;
+pub mod overrides;
 pub mod roots;
 pub mod scanner;
 

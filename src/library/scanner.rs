@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-const BOOK_EXTENSIONS: &[&str] = &[
+pub(crate) const BOOK_EXTENSIONS: &[&str] = &[
     "cbz", "cbr", "cb7", "zip", "pdf", "epub", "djvu", "fb2", "mobi", "azw3", "txt",
 ];
 

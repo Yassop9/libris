@@ -231,11 +231,17 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
             .collect();
         save_catalog_cache(cache_path, &updated);
     }
-    let books = books
+    let books: Vec<CatalogEntry> = books
         .into_iter()
         .enumerate()
         .filter_map(|(index, book)| (!unreadable.contains(&index)).then_some(book))
         .collect();
+    let books = super::overrides::apply(
+        &super::overrides::load(),
+        books,
+        |book| (&book.copy.source_id, &book.copy.relative_path),
+        |book| &mut book.group_key,
+    );
     let mut items = group_books(books);
     for item in &mut items {
         item.cover_url = item.copies.iter().find_map(|copy| {
@@ -693,7 +699,7 @@ fn parse_number(value: &str) -> Option<f64> {
     number.is_finite().then_some(number)
 }
 
-fn parse_volume_hint(title: &str) -> Option<(Option<String>, f64)> {
+pub(crate) fn parse_volume_hint(title: &str) -> Option<(Option<String>, f64)> {
     let normalized_title = normalize(title);
     if [
         "horsserie",
@@ -831,7 +837,7 @@ fn nonempty(value: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-fn is_comic(extension: &str) -> bool {
+pub(crate) fn is_comic(extension: &str) -> bool {
     matches!(extension, "cbz" | "cbr" | "cb7" | "zip")
 }
 
@@ -846,7 +852,7 @@ fn is_manga_path(path: &Path) -> bool {
 
 /// Light novels are recognised by where they are filed or by the tool that made them
 /// (Yarashii and LNReader exports), never by having a series: most novels have one.
-fn is_light_novel_path(path: &Path) -> bool {
+pub(crate) fn is_light_novel_path(path: &Path) -> bool {
     let in_light_novel_folder = path.parent().is_some_and(|parent| {
         parent.components().any(|component| {
             matches!(
