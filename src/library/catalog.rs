@@ -352,7 +352,7 @@ fn describe_entry(
     let format = file.extension.to_ascii_uppercase();
     let content_kind = if is_comic(&file.extension) || is_manga_path(&file.relative_path) {
         "manga"
-    } else if series.is_some() && file.extension == "epub" {
+    } else if is_light_novel_path(&file.relative_path) {
         "light_novel"
     } else {
         "book"
@@ -842,20 +842,49 @@ fn is_manga_path(path: &Path) -> bool {
     })
 }
 
+/// Light novels are recognised by where they are filed or by the tool that made them
+/// (Yarashii and LNReader exports), never by having a series: most novels have one.
+fn is_light_novel_path(path: &Path) -> bool {
+    let in_light_novel_folder = path.parent().is_some_and(|parent| {
+        parent.components().any(|component| {
+            matches!(
+                normalize(&component.as_os_str().to_string_lossy()).as_str(),
+                "lightnovel" | "lightnovels" | "lnreader" | "yarashii"
+            )
+        })
+    });
+    let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+    in_light_novel_folder || file_name.to_lowercase().starts_with("[yarashii]")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{build, CatalogItem};
+    use super::{build, is_light_novel_path, CatalogItem};
     use crate::config::AppConfig;
     use crate::library::fingerprint::{quick_hash, same_content};
     use crate::library::{LibraryRoot, RootKind};
     use std::fs;
     use std::io::Write;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
     static NEXT_TEMP_ID: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn light_novels_come_from_their_folder_or_tool_not_from_having_a_series() {
+        assert!(is_light_novel_path(Path::new(
+            "Light Novels/Overlord/Tome 1.epub"
+        )));
+        assert!(is_light_novel_path(Path::new(
+            "[Yarashii] The Empty Box, Vol. 1.epub"
+        )));
+        assert!(!is_light_novel_path(Path::new(
+            "Romans/Chair de poule/Tome 2.epub"
+        )));
+        assert!(!is_light_novel_path(Path::new("Yarashii.epub")));
+    }
 
     struct TempDir(PathBuf);
 
