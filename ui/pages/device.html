@@ -4,19 +4,9 @@
     <h1>Ma Vivlio</h1>
     <p class="page-intro">État de la liseuse et livres disponibles hors ligne.</p>
   </div>
-  <button class="button button-subtle" type="button" data-refresh-device>
-    <span data-icon="arrow-path" aria-hidden="true"></span> Actualiser
-  </button>
 </section>
 <section id="device-overview" class="device-hero card-surface" aria-live="polite">
   <div class="empty-state">Recherche de la liseuse…</div>
-</section>
-<section class="content-section">
-  <div class="section-heading">
-    <div><h2>Fichiers sur la liseuse</h2><p>Inventaire en lecture seule du dossier Livres.</p></div>
-    <button class="button button-subtle" type="button" data-page="library">Voir la bibliothèque</button>
-  </div>
-  <div id="device-books" class="file-list"></div>
 </section>
 <section class="content-section" id="device-plugins-section">
   <div class="section-heading">
@@ -28,5 +18,16 @@
   <details class="plugin-backups">
     <summary>Sauvegardes</summary>
     <div id="device-plugins-backups" class="file-list"></div>
+  </details>
+</section>
+<section class="content-section" id="device-files-section">
+  <details class="files-fold" id="device-files">
+    <summary class="section-heading">
+      <div><h2>Fichiers sur la liseuse <span class="badge badge-muted" id="device-files-count"></span></h2><p>Inventaire en lecture seule du dossier Livres.</p></div>
+    </summary>
+    <label class="search-field files-search"><span data-icon="magnifying-glass" aria-hidden="true"></span>
+      <input type="search" id="device-files-query" placeholder="Rechercher un titre ou un dossier" aria-label="Rechercher dans les fichiers de la liseuse" />
+    </label>
+    <div id="device-books" class="files-groups"></div>
   </details>
 </section>

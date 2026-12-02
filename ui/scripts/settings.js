@@ -2,17 +2,30 @@ import { apiDelete, apiGet, apiPost, escapeHtml, formatSize, loadCatalog } from 
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 import { renderIcons } from "./icons.js";
 import { refreshDeviceSummary } from "./device.js";
+import { updateThemeChoices } from "./theme.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
   const addButton = document.querySelector("[data-add-library-root]");
   if (!list || !addButton) return;
 
+  updateThemeChoices();
   const sectionLinks = document.querySelectorAll("[data-scroll-to]");
+  const setActive = (id) => sectionLinks.forEach((item) => {
+    const on = item.dataset.scrollTo === id;
+    item.classList.toggle("selected", on);
+    if (on) item.setAttribute("aria-current", "true"); else item.removeAttribute("aria-current");
+  });
   sectionLinks.forEach((link) => link.addEventListener("click", () => {
     document.getElementById(link.dataset.scrollTo)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    sectionLinks.forEach((item) => item.classList.toggle("selected", item === link));
+    setActive(link.dataset.scrollTo);
   }));
+  // Highlight the section crossing the upper part of the viewport while scrolling.
+  const spy = new IntersectionObserver((entries) => {
+    const hit = entries.find((entry) => entry.isIntersecting);
+    if (hit) setActive(hit.target.id);
+  }, { rootMargin: "-10% 0px -75% 0px" });
+  document.querySelectorAll(".settings-section").forEach((section) => spy.observe(section));
 
   async function renderRoots() {
     const data = await apiGet("/api/library/roots");
@@ -20,7 +33,7 @@ export async function initializeSettings() {
       ? data.roots
           .map(
             (root) =>
-              `<div><span class="file-type" data-icon="folder" aria-hidden="true"></span><span><strong>${escapeHtml(root.name)}</strong><small>${escapeHtml(root.path)}</small></span><button class="button button-subtle" type="button" data-remove-library-root="${escapeHtml(root.id)}">Retirer</button></div>`,
+              `<div><span class="file-type" data-icon="folder" aria-hidden="true"></span><span><strong>${escapeHtml(root.name)}</strong><small>${escapeHtml(root.path)}</small></span><button class="button button-subtle" type="button" data-remove-library-root="${escapeHtml(root.id)}" aria-label="Retirer le dossier ${escapeHtml(root.name)}">Retirer</button></div>`,
           )
           .join("")
       : `<div><span><strong>Aucun dossier ajouté</strong><small>Ajoute le dossier de ta bibliothèque ou d’un disque externe.</small></span></div>`;
@@ -56,7 +69,6 @@ export async function initializeSettings() {
 
   const selectDevice = document.querySelector("[data-select-vivlio]");
   const deviceStatus = document.querySelector("#device-settings-status");
-  const pluginList = document.querySelector("#device-plugins");
   selectDevice?.addEventListener("click", async () => {
     selectDevice.disabled = true;
     try {
@@ -65,7 +77,6 @@ export async function initializeSettings() {
       deviceStatus.textContent = result.path || "Vivlio détectée";
       loadCatalog({ force: true }).catch(() => {});
       await refreshDeviceSummary();
-      renderPlugins(await apiGet("/api/device/plugins"));
     } catch (error) {
       showMessage(deviceStatus, error.message);
     } finally {
@@ -77,14 +88,10 @@ export async function initializeSettings() {
 
   try {
     await renderRoots();
-    const [device, pluginData] = await Promise.all([
-      apiGet("/api/device"),
-      apiGet("/api/device/plugins"),
-    ]);
+    const device = await apiGet("/api/device");
     deviceStatus.textContent = device.connected
       ? `${device.name || "Vivlio"} · ${device.path}`
       : "Aucune liseuse détectée. Branche-la ou choisis son dossier.";
-    renderPlugins(pluginData);
   } catch (error) {
     showMessage(list, error.message);
   }
@@ -139,18 +146,6 @@ async function mountBackups() {
     }
   });
   await load();
-}
-
-function renderPlugins(data) {
-  const list = document.querySelector("#device-plugins");
-  if (!list) return;
-  if (!data.connected) {
-    list.innerHTML = `<div><small>Branche la Vivlio pour afficher les plugins installés.</small></div>`;
-    return;
-  }
-  list.innerHTML = data.plugins.length
-    ? data.plugins.map((plugin) => `<div><span class="file-type" aria-hidden="true">KO</span><span><strong>${escapeHtml(plugin.name)}</strong><small>${plugin.enabled ? "Activé" : "Désactivé"}</small></span>${plugin.repository ? `<a class="text-link" href="${escapeHtml(plugin.repository)}" target="_blank" rel="noopener noreferrer">Dépôt <span aria-hidden="true">↗</span></a>` : `<small>Dépôt inconnu</small>`}</div>`).join("")
-    : `<div><small>Aucun plugin trouvé dans applications/koreader/plugins.</small></div>`;
 }
 
 function showMessage(root, message) {
