@@ -107,7 +107,8 @@ fn visit(root: &Path, directory: &Path, result: &mut ScanResult, visited: &mut H
             kind.is_dir()
         };
         if is_directory {
-            if name.to_string_lossy().to_lowercase().ends_with(".sdr") {
+            let lower = name.to_string_lossy().to_lowercase();
+            if lower.ends_with(".sdr") || lower == "node_modules" {
                 continue;
             }
             visit(root, &path, result, visited);
@@ -166,7 +167,34 @@ fn is_hidden(name: &OsStr) -> bool {
     name.to_string_lossy().starts_with('.')
 }
 
+/// Project and server files (licences, readme, robots.txt) are not books.
+const NON_BOOK_TEXT_PREFIXES: &[&str] = &[
+    "license",
+    "licence",
+    "readme",
+    "lisezmoi",
+    "robots",
+    "changelog",
+    "notice",
+    "copying",
+];
+
 fn is_book_file(path: &Path) -> bool {
+    let stem = path
+        .file_stem()
+        .and_then(OsStr::to_str)
+        .unwrap_or_default()
+        .to_lowercase();
+    let is_text = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"));
+    if is_text
+        && NON_BOOK_TEXT_PREFIXES
+            .iter()
+            .any(|prefix| stem.starts_with(prefix))
+    {
+        return false;
+    }
     path.extension()
         .and_then(OsStr::to_str)
         .map(str::to_ascii_lowercase)
@@ -222,6 +250,11 @@ mod tests {
         )
         .unwrap();
         fs::write(temp.0.join("notes.md"), b"not a book").unwrap();
+        fs::write(temp.0.join("Roman.txt"), b"book").unwrap();
+        fs::write(temp.0.join("LICENSE.txt"), b"not a book").unwrap();
+        fs::write(temp.0.join("robots.txt"), b"not a book").unwrap();
+        fs::create_dir_all(temp.0.join("app/node_modules/pkg")).unwrap();
+        fs::write(temp.0.join("app/node_modules/pkg/guide.epub"), b"demo").unwrap();
 
         let files = scan_directory(&temp.0).unwrap();
         let paths: Vec<_> = files
@@ -230,8 +263,8 @@ mod tests {
             .map(|file| file.relative_path.to_string_lossy().replace('\\', "/"))
             .collect();
 
-        assert_eq!(paths, ["Livre.EPUB", "Serie/Chapitre.cbz"]);
-        assert_eq!(files.files[1].series, "Serie");
+        assert_eq!(paths, ["Livre.EPUB", "Roman.txt", "Serie/Chapitre.cbz"]);
+        assert_eq!(files.files[2].series, "Serie");
         assert!(files.issues.is_empty());
     }
 

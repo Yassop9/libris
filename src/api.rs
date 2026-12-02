@@ -36,6 +36,13 @@ pub fn handle(mut request: Request) {
         cover_response(request);
         return;
     }
+    // Requests run on their own threads: config changes (load, edit, save) must not interleave.
+    static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _write_guard = (request.method() != &Method::Get).then(|| {
+        WRITES
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    });
     let result = match (request.method(), path) {
         (&Method::Get, "/api/library/roots") => list_roots(),
         (&Method::Get, "/api/library/catalog") => catalog(),
@@ -105,6 +112,11 @@ fn scan_roots() -> Result<serde_json::Value, String> {
 }
 
 fn catalog() -> Result<serde_json::Value, String> {
+    // One build at a time: parallel builds would repeat the same hashing and race on the cache file.
+    static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = BUILD
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let vivlio = discover_vivlio(config.vivlio_path.as_deref());
     Ok(json!(build_catalog(&config, vivlio.as_deref())))

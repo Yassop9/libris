@@ -10,12 +10,35 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let server = Server::http(ADDRESS)?;
     let ui_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui");
 
+    // Cover extraction reads whole archives from slow disks: a small pool keeps it from
+    // starving catalog and device requests when a page asks for dozens of covers at once.
+    let (cover_sender, cover_receiver) = std::sync::mpsc::channel::<tiny_http::Request>();
+    let cover_receiver = std::sync::Arc::new(std::sync::Mutex::new(cover_receiver));
+    for _ in 0..3 {
+        let receiver = std::sync::Arc::clone(&cover_receiver);
+        std::thread::spawn(move || loop {
+            let next = receiver
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .recv();
+            match next {
+                Ok(request) => api::handle(request),
+                Err(_) => break,
+            }
+        });
+    }
+
     println!("Libris est disponible sur http://{ADDRESS}");
     println!("Arrête le serveur avec Ctrl+C.");
 
     for request in server.incoming_requests() {
+        if request.url().starts_with("/api/library/cover") {
+            let _ = cover_sender.send(request);
+            continue;
+        }
         if request.url().starts_with("/api/") {
-            api::handle(request);
+            // A library scan can take minutes; it must not block device status or covers.
+            std::thread::spawn(move || api::handle(request));
             continue;
         }
         if request.method() != &Method::Get {
@@ -30,7 +53,12 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
                     let mime = content_type(&path);
                     let header =
                         Header::from_bytes("Content-Type", mime).expect("header MIME valide");
-                    Response::from_data(contents).with_header(header)
+                    // Local UI files change during development; always revalidate them.
+                    let no_cache = Header::from_bytes("Cache-Control", "no-cache")
+                        .expect("header Cache-Control valide");
+                    Response::from_data(contents)
+                        .with_header(header)
+                        .with_header(no_cache)
                 }
                 Err(_) => Response::from_string("Fichier introuvable").with_status_code(404),
             },

@@ -109,14 +109,14 @@ mod tests {
     }
 
     #[test]
-    fn missing_or_hash_metadata_stays_unknown() {
+    fn missing_metadata_is_unread_and_hash_metadata_stays_unknown() {
         let temp = TempDir::new();
         let koreader = temp.0.join("Vivlio/applications/koreader");
         let relative = Path::new("Livres/Book.epub");
         write_settings(&koreader, "doc");
 
         let missing: ReadingProgress = read(&koreader, relative).unwrap().unwrap();
-        assert_eq!(missing.state, ProgressState::Unknown);
+        assert_eq!(missing.state, ProgressState::Unread);
 
         fs::write(
             koreader.join("settings.reader.lua"),
@@ -204,7 +204,12 @@ pub fn read(koreader_root: &Path, relative_book: &Path) -> io::Result<Option<Rea
         }
     }
 
-    Ok(Some(unknown_progress()))
+    // KOReader writes a sidecar as soon as a book is opened: none means never opened.
+    Ok(Some(ReadingProgress {
+        state: ProgressState::Unread,
+        percent: Some(0.0),
+        last_read_unix: None,
+    }))
 }
 
 fn metadata_folder_mode(koreader_root: &Path) -> io::Result<Option<String>> {

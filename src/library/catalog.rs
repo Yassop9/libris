@@ -545,10 +545,8 @@ fn prefer_progress(current: &ReadingProgress, candidate: &ReadingProgress) -> bo
 }
 
 fn aggregate_progress(copies: &[BookCopy]) -> Option<ReadingProgress> {
-    let mut content_ids = HashSet::new();
     let mut progress_by_content = HashMap::new();
     for copy in copies {
-        content_ids.insert(copy.content_id.as_str());
         if let Some(progress) = &copy.progress {
             match progress_by_content.get(&copy.content_id) {
                 Some(current) if !prefer_progress(current, progress) => {}
@@ -565,11 +563,13 @@ fn aggregate_progress(copies: &[BookCopy]) -> Option<ReadingProgress> {
         .values()
         .filter_map(|progress| progress.last_read_unix)
         .max();
-    if progress_by_content.len() != content_ids.len()
-        || progress_by_content
-            .values()
-            .any(|progress| progress.state == ProgressState::Unknown)
-    {
+    // Volumes without a known state (local-only copies, hash-mode metadata) must not hide
+    // the progress of the volumes KOReader does know about.
+    let progresses: Vec<_> = progress_by_content
+        .values()
+        .filter(|progress| progress.state != ProgressState::Unknown)
+        .collect();
+    if progresses.is_empty() {
         return Some(ReadingProgress {
             state: ProgressState::Unknown,
             percent: None,
@@ -577,7 +577,6 @@ fn aggregate_progress(copies: &[BookCopy]) -> Option<ReadingProgress> {
         });
     }
 
-    let progresses: Vec<_> = progress_by_content.values().collect();
     let state = if progresses
         .iter()
         .all(|progress| progress.state == ProgressState::Finished)
@@ -1325,5 +1324,49 @@ mod tests {
 
         assert_eq!(value["sources"][0]["available"], false);
         assert_eq!(value["sources"][0]["issue_count"], 1);
+    }
+
+    #[test]
+    fn series_progress_ignores_volumes_without_known_state() {
+        use super::{aggregate_progress, BookCopy, SourceKind};
+        use crate::device::progress::{ProgressState, ReadingProgress};
+
+        let copy = |id: &str, progress: Option<ReadingProgress>| BookCopy {
+            source_id: "source".into(),
+            source_name: "Source".into(),
+            source_kind: SourceKind::Vivlio,
+            relative_path: PathBuf::from(format!("{id}.epub")),
+            size_bytes: 1,
+            modified_unix: 1,
+            content_id: id.into(),
+            volume_number: None,
+            progress,
+        };
+        let state = |state, percent, last| ReadingProgress {
+            state,
+            percent,
+            last_read_unix: last,
+        };
+        let copies = [
+            copy(
+                "t1",
+                Some(state(ProgressState::Finished, Some(1.0), Some(10))),
+            ),
+            copy(
+                "t2",
+                Some(state(ProgressState::Reading, Some(0.5), Some(20))),
+            ),
+            copy("t3", Some(state(ProgressState::Unread, Some(0.0), None))),
+            copy("local-only", None),
+            copy("hash-mode", Some(state(ProgressState::Unknown, None, None))),
+        ];
+
+        let progress = aggregate_progress(&copies).unwrap();
+        assert_eq!(progress.state, ProgressState::Reading);
+        assert_eq!(progress.percent, Some(0.5));
+        assert_eq!(progress.last_read_unix, Some(20));
+
+        let unknown = aggregate_progress(&copies[3..]).unwrap();
+        assert_eq!(unknown.state, ProgressState::Unknown);
     }
 }
