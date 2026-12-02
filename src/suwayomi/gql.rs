@@ -1,0 +1,150 @@
+//! GraphQL queries and response parsing.
+//! Schema modelled on Suwayomi-Server v2.x (`/api/graphql`): `aboutServer`, `mangas(condition:)`,
+//! `chapters(condition:)`, as used by the old manager. Fixture-tested only, never against a live server.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const STATUS_QUERY: &str =
+    "{ aboutServer { version } mangas(condition:{inLibrary:true}){ totalCount } }";
+pub const MANGAS_QUERY: &str = "{ mangas(condition:{inLibrary:true}){ nodes { id title downloadCount unreadCount source { displayName } } } }";
+pub const DOWNLOADED_QUERY: &str = "{ chapters(condition:{isDownloaded:true}){ nodes { id name chapterNumber manga { id title source { displayName } } } } }";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ServerStatus {
+    pub version: String,
+    pub library_size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Manga {
+    pub id: i64,
+    pub title: String,
+    pub source: String,
+    pub downloaded: u64,
+    pub unread: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ApiChapter {
+    pub id: i64,
+    pub name: String,
+    pub number: Option<f64>,
+    pub manga_id: i64,
+    pub manga_title: String,
+    pub source: String,
+}
+
+#[derive(Deserialize)]
+struct Envelope {
+    data: Option<Value>,
+    errors: Option<Vec<Value>>,
+}
+
+fn data(body: &str) -> Result<Value, String> {
+    let env: Envelope =
+        serde_json::from_str(body).map_err(|_| "Réponse Suwayomi illisible.".to_string())?;
+    if let Some(msg) = env.errors.as_ref().and_then(|e| e.first()) {
+        let text = msg
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("erreur GraphQL");
+        return Err(format!("Suwayomi a refusé la requête : {text}"));
+    }
+    env.data.ok_or_else(|| "Réponse Suwayomi vide.".to_string())
+}
+
+fn nodes<'a>(data: &'a Value, key: &str) -> Vec<&'a Value> {
+    data[key]["nodes"]
+        .as_array()
+        .map(|a| a.iter().collect())
+        .unwrap_or_default()
+}
+
+fn text(v: &Value, key: &str) -> String {
+    v[key].as_str().unwrap_or_default().to_string()
+}
+
+pub fn parse_status(body: &str) -> Result<ServerStatus, String> {
+    let d = data(body)?;
+    Ok(ServerStatus {
+        version: text(&d["aboutServer"], "version"),
+        library_size: d["mangas"]["totalCount"].as_u64().unwrap_or(0),
+    })
+}
+
+pub fn parse_mangas(body: &str) -> Result<Vec<Manga>, String> {
+    let d = data(body)?;
+    Ok(nodes(&d, "mangas")
+        .into_iter()
+        .map(|m| Manga {
+            id: m["id"].as_i64().unwrap_or(0),
+            title: text(m, "title"),
+            source: text(&m["source"], "displayName"),
+            downloaded: m["downloadCount"].as_u64().unwrap_or(0),
+            unread: m["unreadCount"].as_u64().unwrap_or(0),
+        })
+        .collect())
+}
+
+pub fn parse_downloaded(body: &str) -> Result<Vec<ApiChapter>, String> {
+    let d = data(body)?;
+    Ok(nodes(&d, "chapters")
+        .into_iter()
+        .map(|c| ApiChapter {
+            id: c["id"].as_i64().unwrap_or(0),
+            name: text(c, "name"),
+            // Suwayomi uses -1 for "unknown number".
+            number: c["chapterNumber"].as_f64().filter(|n| *n >= 0.0),
+            manga_id: c["manga"]["id"].as_i64().unwrap_or(0),
+            manga_title: text(&c["manga"], "title"),
+            source: text(&c["manga"]["source"], "displayName"),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_status_mangas_and_chapters() {
+        let s = parse_status(
+            r#"{"data":{"aboutServer":{"version":"v2.0.1"},"mangas":{"totalCount":3}}}"#,
+        )
+        .unwrap();
+        assert_eq!((s.version.as_str(), s.library_size), ("v2.0.1", 3));
+
+        let m = parse_mangas(
+            r#"{"data":{"mangas":{"nodes":[{"id":7,"title":"Kingdom","downloadCount":12,"unreadCount":4,"source":{"displayName":"MangaDex (FR)"}}]}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            m,
+            [Manga {
+                id: 7,
+                title: "Kingdom".into(),
+                source: "MangaDex (FR)".into(),
+                downloaded: 12,
+                unread: 4
+            }]
+        );
+
+        let c = parse_downloaded(
+            r#"{"data":{"chapters":{"nodes":[
+              {"id":1,"name":"Chapter 12.5","chapterNumber":12.5,"manga":{"id":7,"title":"Kingdom","source":{"displayName":"X"}}},
+              {"id":2,"name":"Bonus","chapterNumber":-1,"manga":{"id":7,"title":"Kingdom","source":{"displayName":"X"}}}]}}}"#,
+        )
+        .unwrap();
+        assert_eq!(c[0].number, Some(12.5));
+        assert_eq!(c[1].number, None);
+        assert_eq!(c[1].manga_title, "Kingdom");
+    }
+
+    #[test]
+    fn graphql_errors_and_garbage_are_reported() {
+        let e = parse_mangas(r#"{"errors":[{"message":"Unauthorized"}],"data":null}"#).unwrap_err();
+        assert!(e.contains("Unauthorized"));
+        assert!(parse_status("<html>").is_err());
+    }
+}
