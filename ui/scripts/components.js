@@ -8,6 +8,7 @@ import { initializeSearch, initializeSources } from "./search.js";
 import { initializeSuwayomi } from "./suwayomi.js";
 import { initializeHelp } from "./help.js";
 import { initializeActivity } from "./activity.js";
+import { initializeReader } from "./reader.js";
 
 const initializers = {
   dashboard: initializeDashboard,
@@ -20,6 +21,7 @@ const initializers = {
   sources: initializeSources,
   suwayomi: initializeSuwayomi,
   help: initializeHelp,
+  reader: initializeReader,
 };
 
 export function hydratePage(page) {

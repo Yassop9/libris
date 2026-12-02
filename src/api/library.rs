@@ -136,6 +136,19 @@ pub(super) fn cover_response(request: Request) {
         );
         return;
     }
+    if let Some((bytes, mime)) = super::data_dir()
+        .ok()
+        .and_then(|dir| crate::library::reader::get_override(&dir, &source_id, &relative_path))
+    {
+        let header = Header::from_bytes("Content-Type", mime).expect("MIME de couverture valide");
+        let fresh = Header::from_bytes("Cache-Control", "no-cache").expect("en-tête valide");
+        let _ = request.respond(
+            Response::from_data(bytes)
+                .with_header(header)
+                .with_header(fresh),
+        );
+        return;
+    }
     let cache = match crate::config::config_path() {
         Ok(path) => path
             .parent()

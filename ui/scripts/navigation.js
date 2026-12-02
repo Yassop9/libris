@@ -15,6 +15,7 @@ const pages = {
   suwayomi: { file: "suwayomi.html", title: "Suwayomi" },
   sources: { file: "sources.html", title: "Sources" },
   settings: { file: "settings.html", title: "Paramètres" },
+  reader: { file: "reader.html", title: "Lecteur" },
 };
 
 let currentPage = null;
