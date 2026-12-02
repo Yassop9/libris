@@ -1,6 +1,7 @@
 mod data;
 mod device;
 mod library;
+mod lightnovels;
 mod stats;
 mod transfer;
 
@@ -62,7 +63,8 @@ pub fn handle(mut request: Request) {
         .or_else(|| device::route(&method, &path, &mut request))
         .or_else(|| stats::route(&method, &path, &mut request))
         .or_else(|| data::route(&method, &path, &mut request))
-        .or_else(|| transfer::route(&method, &path, &mut request));
+        .or_else(|| transfer::route(&method, &path, &mut request))
+        .or_else(|| lightnovels::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,

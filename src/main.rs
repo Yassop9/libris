@@ -5,6 +5,7 @@ mod device;
 mod epub;
 mod journal;
 mod library;
+mod lightnovel;
 mod notes;
 mod platform;
 mod server;

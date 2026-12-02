@@ -578,3 +578,20 @@ summary.journal-head { cursor: pointer; }
 .transfer-row small { color: var(--muted); }
 .transfer-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .transfer-check { flex-direction: row; align-items: center; gap: 8px; }
+
+/* === Light novels === */
+.ln-online { margin-top: 28px; }
+.ln-form { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px; margin-bottom: 16px; }
+.ln-form select, .ln-form input[type="search"], .ln-download input, .ln-download select { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
+.ln-form input[type="search"] { flex: 1; min-width: 200px; }
+.ln-novel { margin-top: 18px; padding: 18px; }
+.ln-novel-head { display: flex; gap: 16px; }
+.ln-novel-head h3 { margin: 0 0 4px; font-size: 17px; }
+.ln-meta { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.ln-summary { display: -webkit-box; overflow: hidden; margin: 8px 0; font-size: 13px; line-height: 1.5; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
+.ln-download { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 16px; }
+.ln-download label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.ln-download input[type="number"] { width: 90px; }
+.ln-chapters { max-height: 240px; margin: 12px 0 0; padding: 0 0 0 4px; overflow-y: auto; list-style: none; font-size: 12px; }
+.ln-chapters li { padding: 3px 0; border-bottom: 1px solid var(--border); }
+.ln-chapters li span { display: inline-block; min-width: 36px; color: var(--faint); }
