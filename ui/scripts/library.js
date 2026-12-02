@@ -3,6 +3,8 @@ import { renderIcons } from "./icons.js";
 import { onRouteParam, routeParam, setRouteParam } from "./navigation.js";
 import { mountSeriesNotes } from "./series-notes.js";
 import { mountSeriesTransfer } from "./series-transfer.js";
+import { mountLibraryDuplicates } from "./library-duplicates.js";
+import { mountLibraryImport } from "./library-import.js";
 
 export async function initializeLibrary() {
   const root = document.querySelector("#page-content");
@@ -12,6 +14,8 @@ export async function initializeLibrary() {
   const search = root?.querySelector("[data-library-search]");
   const detail = root?.querySelector("#library-current-book");
   if (!list || !status || !count || !search || !detail) return;
+  mountLibraryImport(root.querySelector(".library-page"));
+  mountLibraryDuplicates(root.querySelector(".library-page"));
 
   try {
     const catalog = await loadCatalog();

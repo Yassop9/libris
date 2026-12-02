@@ -578,3 +578,18 @@ summary.journal-head { cursor: pointer; }
 .transfer-row small { color: var(--muted); }
 .transfer-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .transfer-check { flex-direction: row; align-items: center; gap: 8px; }
+
+/* === Duplicates & import === */
+.import-dialog, .duplicates-dialog { width: min(640px, calc(100vw - 32px)); max-height: 85vh; overflow: auto; }
+.import-list { list-style: none; margin: 12px 0; padding: 0; max-height: 40vh; overflow: auto; }
+.import-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.import-list .import-name { overflow-wrap: anywhere; }
+.import-list progress { grid-column: 1 / -1; width: 100%; height: 6px; }
+.import-list .import-state { grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.import-list .is-error .import-state { color: var(--red); }
+.duplicates-dialog h3 { margin: 16px 0 6px; font-size: 14px; }
+.duplicates-group { list-style: none; margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 6px; font-size: 13px; }
+.duplicates-group ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.duplicates-group li { display: flex; align-items: center; gap: 10px; }
+.duplicates-group li .journal-path { flex: 1; }
+.duplicates-group li small { color: var(--muted); white-space: nowrap; }

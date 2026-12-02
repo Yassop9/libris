@@ -27,7 +27,7 @@ pub fn sanitize(name: &str) -> String {
 }
 
 /// "12" -> "012", "7,50" -> "007.5"; anything non-numeric is kept sanitized.
-fn volume_number(raw: &str) -> String {
+pub(crate) fn volume_number(raw: &str) -> String {
     let raw = raw.trim();
     let (int, dec) = raw.split_once(['.', ',']).unwrap_or((raw, ""));
     let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
@@ -44,7 +44,7 @@ fn volume_number(raw: &str) -> String {
     }
 }
 
-fn key(s: &str) -> String {
+pub(crate) fn key(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
