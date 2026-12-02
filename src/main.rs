@@ -12,3 +12,4 @@ fn main() {
 }
 mod device;
 mod stats;
+mod suwayomi;
