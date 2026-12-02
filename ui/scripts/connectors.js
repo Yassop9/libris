@@ -5,17 +5,30 @@ const enabledKey = "libris-connectors";
 const annaKey = "libris-anna-import";
 const annaSite = "https://annas-archive.gd";
 
-/** Connectors are off until the user turns them on; the choice stays on this computer. */
-function enabledMap() {
-  try {
-    return JSON.parse(localStorage.getItem(enabledKey)) || {};
-  } catch {
-    return {};
-  }
+/** Connectors are off until the user turns them on; the choice is stored by the server (connectors/enabled.json). */
+let enabledCache = {};
+const isEnabled = (id) => enabledCache[id] === true;
+async function setEnabled(id, on) {
+  await apiPost("/api/connectors/enabled", { id, enabled: on });
+  enabledCache = { ...enabledCache, [id]: on };
 }
-const isEnabled = (id) => enabledMap()[id] === true;
-function setEnabled(id, on) {
-  localStorage.setItem(enabledKey, JSON.stringify({ ...enabledMap(), [id]: on }));
+
+/** Loads the connector list and the server's enabled map; pushes a pre-server localStorage choice once. */
+async function loadConnectors() {
+  const data = await apiGet("/api/connectors");
+  enabledCache = data.enabled || {};
+  try {
+    const old = JSON.parse(localStorage.getItem(enabledKey));
+    if (old && typeof old === "object") {
+      for (const [id, on] of Object.entries(old)) {
+        if (!(id in enabledCache)) await setEnabled(id, on === true);
+      }
+    }
+    localStorage.removeItem(enabledKey);
+  } catch {
+    // Server unreachable or bad value: keep localStorage and retry next time.
+  }
+  return data.connectors || [];
 }
 
 const normalize = (text) => String(text || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -30,7 +43,7 @@ function loadAnna() {
 
 /** Search sources for enabled connectors, shaped like the built-in catalogs of search.js. */
 export async function connectorSources() {
-  const { connectors = [] } = await apiGet("/api/connectors").catch(() => ({}));
+  const connectors = await loadConnectors().catch(() => []);
   const sources = connectors.filter((c) => isEnabled(c.id)).map((c) => ({
     id: `connector:${c.id}`,
     name: c.name,
@@ -77,7 +90,7 @@ export function initializeConnectors(root) {
   };
   const refresh = async () => {
     try {
-      connectors = (await apiGet("/api/connectors")).connectors;
+      connectors = await loadConnectors();
       render();
     } catch (e) {
       list.innerHTML = `<div class="empty-state"><strong>Connecteurs indisponibles</strong><p>${escapeHtml(e.message)}</p></div>`;
@@ -89,14 +102,18 @@ export function initializeConnectors(root) {
     if (!row) return;
     const connector = connectors.find((c) => c.id === row.dataset.connector);
     if (event.target.closest("[data-connector-toggle]")) {
-      setEnabled(connector.id, !isEnabled(connector.id));
-      render();
+      try {
+        await setEnabled(connector.id, !isEnabled(connector.id));
+        render();
+      } catch (e) {
+        toast(e.message, "error");
+      }
     } else if (event.target.closest("[data-connector-delete]")) {
       const ok = await confirmAction({ title: `Supprimer « ${connector.name} » ?`, message: "Le fichier du connecteur sera supprimé de cet ordinateur.", confirmLabel: "Supprimer", danger: true });
       if (!ok) return;
       try {
         await apiDelete("/api/connectors", { id: connector.id });
-        setEnabled(connector.id, false);
+        await setEnabled(connector.id, false).catch(() => {});
         toast("Connecteur supprimé.");
         await refresh();
       } catch (e) {
@@ -129,13 +146,13 @@ export function initializeConnectors(root) {
       error.hidden = false;
     }
   });
-  refresh();
-  initializeAnna(root);
+  // The Anna toggle needs the enabled map, so it starts once the first load is done.
+  refresh().then(() => initializeAnna(root));
 }
 
 function initializeAnna(root) {
   const panel = root.querySelector("#anna-section");
-  const toggle = panel.querySelector("[data-anna-toggle]");
+  const toggle = root.querySelector("[data-anna-toggle]");
   const status = panel.querySelector("#anna-status");
   const query = panel.querySelector("[name=anna-query]");
   const open = panel.querySelector("#anna-open");
@@ -148,9 +165,13 @@ function initializeAnna(root) {
     const saved = loadAnna();
     status.textContent = saved ? `${saved.results.length} fiche${saved.results.length > 1 ? "s" : ""} importée${saved.results.length > 1 ? "s" : ""} (${new Date(saved.date).toLocaleDateString("fr-FR")}).` : "Aucune page importée.";
   };
-  toggle.addEventListener("click", () => {
-    setEnabled("anna", !isEnabled("anna"));
-    showStatus();
+  toggle.addEventListener("click", async () => {
+    try {
+      await setEnabled("anna", !isEnabled("anna"));
+      showStatus();
+    } catch (e) {
+      toast(e.message, "error");
+    }
   });
   // The query only builds a link: Libris never contacts Anna's Archive itself.
   const syncLink = () => {

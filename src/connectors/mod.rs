@@ -2,6 +2,7 @@
 //! A connector names a JSON search API and where to find title/author/link fields in its answer.
 pub mod anna;
 mod http;
+mod opds;
 mod template;
 
 use serde::{Deserialize, Serialize};
@@ -21,15 +22,23 @@ pub struct Connector {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    /// `json` (default) or `opds` (OPDS 1.x Atom feed; `results_path` and `fields` are unused).
+    #[serde(default = "json_kind")]
+    pub kind: String,
     /// `https://host/path?q={query}`; the host must be literal.
     pub search_url: String,
     /// Path to the result list in the answer; empty when the answer is the list.
     #[serde(default)]
     pub results_path: String,
     /// title, author, detail, url, cover, download: each a JSON path or a `{path}` template.
+    #[serde(default)]
     pub fields: BTreeMap<String, String>,
     #[serde(skip_deserializing, default)]
     pub builtin: bool,
+}
+
+fn json_kind() -> String {
+    "json".into()
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -75,6 +84,12 @@ fn validate(c: &Connector) -> Result<(), String> {
     }
     if !http::url_allowed(&url.replace("{query}", "x")) {
         return Err("« search_url » doit être en https:// vers un site public (ni localhost, ni adresse IP, ni réseau local).".into());
+    }
+    if !["json", "opds"].contains(&c.kind.as_str()) {
+        return Err("« kind » : « json » ou « opds ».".into());
+    }
+    if c.kind == "opds" {
+        return Ok(());
     }
     if let Some(bad) = c.fields.keys().find(|k| !FIELDS.contains(&k.as_str())) {
         return Err(format!(
@@ -151,6 +166,24 @@ pub fn add(dir: &Path, text: &str) -> Result<Connector, String> {
     Ok(connector)
 }
 
+fn enabled_path(dir: &Path) -> std::path::PathBuf {
+    dir.join("connectors").join("enabled.json")
+}
+
+/// Connector id (or `anna`) to on/off; absent means off. Lives in `connectors/enabled.json`.
+pub fn enabled(dir: &Path) -> Result<BTreeMap<String, bool>, String> {
+    crate::store::read_json(&enabled_path(dir))
+}
+
+pub fn set_enabled(dir: &Path, id: &str, on: bool) -> Result<(), String> {
+    if !valid_id(id) {
+        return Err("Connecteur introuvable.".into());
+    }
+    crate::store::update_json(&enabled_path(dir), |m: &mut BTreeMap<String, bool>| {
+        m.insert(id.to_string(), on);
+    })
+}
+
 pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
     // The id is validated before it becomes part of a path.
     if !valid_id(id) || builtins().iter().any(|c| c.id == id) {
@@ -168,7 +201,16 @@ pub fn search(connector: &Connector, query: &str) -> Result<Vec<Hit>, String> {
     let url = connector
         .search_url
         .replace("{query}", &template::encode(&query).replace('/', "%2F"));
-    let body = http::get(&url, MAX_RESPONSE, 15)?;
+    if connector.kind == "opds" {
+        let body = http::get(
+            &url,
+            MAX_RESPONSE,
+            15,
+            "application/atom+xml, application/xml",
+        )?;
+        return opds::parse(&body, &url);
+    }
+    let body = http::get(&url, MAX_RESPONSE, 15, "application/json")?;
     let data: Value = serde_json::from_slice(&body).map_err(|_| "réponse non JSON".to_string())?;
     hits(connector, &data)
 }
@@ -261,6 +303,35 @@ mod tests {
         // A javascript: or private link from the API is dropped, here making the hit unusable.
         let evil = json!({"items":[{"volumeInfo":{"title":"X","infoLink":"javascript:alert(1)"}}]});
         assert!(hits(&all[1], &evil).unwrap().is_empty());
+    }
+
+    #[test]
+    fn enabled_state_round_trips_and_survives_concurrent_writers() {
+        let dir = crate::store::test_dir("conn-enabled");
+        assert!(enabled(&dir).unwrap().is_empty());
+        set_enabled(&dir, "anna", true).unwrap();
+        assert!(set_enabled(&dir, "../x", true).is_err());
+        let threads: Vec<_> = (0..8)
+            .map(|i| {
+                let dir = dir.clone();
+                std::thread::spawn(move || set_enabled(&dir, &format!("c{i}"), i % 2 == 0).unwrap())
+            })
+            .collect();
+        threads.into_iter().for_each(|t| t.join().unwrap());
+        let map = enabled(&dir).unwrap();
+        assert_eq!(map.len(), 9);
+        assert!(map["anna"] && !map["c1"] && map["c2"]);
+        // The state file is not mistaken for a connector.
+        assert!(list(&dir).iter().all(|c| c.builtin));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opds_connector_needs_no_fields() {
+        let t = r#"{"id":"mon-opds","name":"Mon OPDS","kind":"opds","search_url":"https://opds.example.com/search?q={query}"}"#;
+        assert_eq!(parse(t).unwrap().kind, "opds");
+        assert!(parse(&t.replace("\"opds\",", "\"python\",")).is_err());
+        assert!(parse(&t.replace("https://opds.example.com", "https://127.0.0.1")).is_err());
     }
 
     #[test]

@@ -740,3 +740,7 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .connector-actions { justify-content: flex-end; }
 .anna-row input[type="search"] { flex: 1; min-width: 0; }
 .anna-row small { color: var(--muted); }
+.source-group-title { display: flex; align-items: baseline; gap: 10px; margin: 20px 0 10px; font-size: 14px; }
+.source-group-title small { color: var(--muted); font-size: 12px; font-weight: 400; }
+#anna-section > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+#anna-section[open] > summary { margin-bottom: 4px; }

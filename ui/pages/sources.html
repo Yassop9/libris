@@ -12,6 +12,7 @@
   <span class="source-summary-icon" data-icon="circle-stack" aria-hidden="true"></span
   ><span><strong id="source-summary-count">—</strong><small>Les recherches interrogent seulement les sources activées. Ce choix est gardé sur cet ordinateur.</small></span>
 </section>
+<h2 class="source-group-title">Connectées <small>Libris les interroge quand tu lances une recherche</small></h2>
 <section class="source-grid">
   <article class="source-card">
     <div class="source-card-top">
@@ -40,31 +41,41 @@
   <div class="connectors-head">
     <div>
       <h2>Connecteurs</h2>
-      <p>Une API de recherche JSON décrite dans un fichier, sans aucun code. Colle la description de la tienne ; elle reste désactivée tant que tu ne l’actives pas.</p>
+      <p>Une API de recherche JSON ou un catalogue OPDS 1.x (Atom) décrit dans un fichier, sans aucun code. Colle la description du tien ; il reste désactivé tant que tu ne l’actives pas.</p>
+      <p class="connector-hint"><strong>Types pris en charge : API JSON et OPDS.</strong> Les plugins Python de l’ancienne application ne sont pas pris en charge : ils exécuteraient du code arbitraire sans isolation.</p>
     </div>
     <button class="button button-primary" type="button" id="connector-add-open">Ajouter un connecteur</button>
   </div>
   <form id="connector-form" class="connector-form" hidden>
     <label for="connector-text">Description JSON</label>
     <textarea id="connector-text" name="text" rows="11" spellcheck="false" required placeholder='{"id":"mon-api","name":"Mon API","search_url":"https://api.example.com/search?q={query}","results_path":"items","fields":{"title":"title","author":"authors","url":"link","cover":"image"}}'></textarea>
-    <p class="connector-hint">Adresse en https:// vers un site public, avec {query}. Chaque champ est un chemin dans la réponse JSON (<code>a.b.0</code>) ou un modèle (<code>https://site.org{key}</code>). « title » et « url » sont obligatoires ; « author », « detail », « cover » et « download » facultatifs.</p>
+    <p class="connector-hint">OPDS : <code>{"id":"ma-bibli","name":"Ma bibliothèque","kind":"opds","search_url":"https://exemple.org/opds/search?q={query}"}</code> — donne directement le modèle de recherche (les documents OpenSearch ne sont pas suivis) ; aucun champ à décrire. Pour une API JSON : adresse en https:// vers un site public, avec {query}. Chaque champ est un chemin dans la réponse JSON (<code>a.b.0</code>) ou un modèle (<code>https://site.org{key}</code>). « title » et « url » sont obligatoires ; « author », « detail », « cover » et « download » facultatifs.</p>
     <p class="connector-error" role="alert" hidden></p>
     <div class="connector-actions"><button class="button" type="button" data-connector-cancel>Annuler</button><button class="button button-primary" type="submit">Ajouter</button></div>
   </form>
   <div id="connector-list" class="connector-list"></div>
 </section>
-<section class="connectors card-surface" id="anna-section">
-  <div class="connectors-head">
-    <div>
-      <h2>Anna’s Archive <span class="badge badge-muted">Métadonnées</span></h2>
-      <p>Le site bloque les robots : Libris ne l’interroge jamais. Ouvre la recherche dans ton navigateur, termine la vérification toi-même, enregistre la page de résultats (⌘S, en HTML) puis importe-la ici. Libris lit seulement les fiches (titre, auteur, année, langue, format, ISBN, lien) et ne télécharge aucun fichier.</p>
+<h2 class="source-group-title">Référencées <small>Libris ne les contacte jamais : tu importes toi-même les résultats</small></h2>
+<section class="source-grid">
+  <article class="source-card">
+    <div class="source-card-top">
+      <span class="source-logo">AA</span><span class="badge badge-muted">Référencée · import manuel</span>
     </div>
-    <button class="toggle-switch" type="button" role="switch" aria-checked="false" aria-label="Activer Anna’s Archive dans la recherche" data-anna-toggle><i></i></button>
-  </div>
+    <h2>Anna’s Archive</h2>
+    <p>Le site bloque les robots : tu ouvres la recherche dans ton navigateur puis tu importes les fiches (métadonnées seulement).</p>
+    <div class="source-card-foot">
+      <span>Métadonnées</span
+      ><button class="toggle-switch" type="button" role="switch" aria-checked="false" aria-label="Activer Anna’s Archive dans la recherche" data-anna-toggle><i></i></button>
+    </div>
+  </article>
+</section>
+<details class="connectors card-surface" id="anna-section">
+  <summary>Importer des fiches d’Anna’s Archive</summary>
+  <p class="connector-hint">Ouvre la recherche dans ton navigateur, termine la vérification toi-même, enregistre la page de résultats (⌘S, en HTML) puis importe-la ici. Libris lit seulement les fiches (titre, auteur, année, langue, format, ISBN, lien) et ne télécharge aucun fichier.</p>
   <div class="anna-steps">
     <div class="anna-row"><input type="search" name="anna-query" placeholder="Titre, auteur ou ISBN" aria-label="Recherche Anna’s Archive" /><a class="button" id="anna-open" href="https://annas-archive.gd/search?q=" target="_blank" rel="noopener noreferrer">Ouvrir dans le navigateur</a></div>
     <div class="anna-row"><input type="file" name="anna-file" accept=".html,.htm,text/html" aria-label="Page enregistrée" /></div>
     <textarea name="anna-html" rows="4" spellcheck="false" placeholder="…ou colle ici le code HTML de la page de résultats" aria-label="HTML de la page de résultats"></textarea>
     <div class="anna-row"><button class="button button-primary" type="button" id="anna-import">Importer les fiches</button><small id="anna-status"></small></div>
   </div>
-</section>
+</details>
