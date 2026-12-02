@@ -657,7 +657,7 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .reader-counter { color: var(--muted); font-variant-numeric: tabular-nums; }
 .reader-rtl { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .reader-stage { position: relative; display: grid; place-items: center; min-height: 0; border-radius: var(--radius); background: #111; overflow: hidden; }
-.reader-image { max-width: 100%; max-height: 100%; object-fit: contain; }
+.reader-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .reader-message { color: #ddd; }
 .reader-zone { position: absolute; top: 0; bottom: 0; width: 35%; border: 0; background: transparent; cursor: pointer; }
 .reader-zone-left { left: 0; }

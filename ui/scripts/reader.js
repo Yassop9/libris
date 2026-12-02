@@ -1,5 +1,5 @@
 import { apiGet } from "./api.js";
-import { routeParam } from "./navigation.js";
+import { routeParam, routeSub } from "./navigation.js";
 
 const RTL_KEY = "libris.reader.rtl";
 
@@ -7,8 +7,9 @@ const RTL_KEY = "libris.reader.rtl";
 export async function initializeReader() {
   const root = document.querySelector("[data-reader]");
   if (!root) return;
-  const [sourceId, ...rest] = routeParam().split("/");
-  const path = rest.join("/");
+  // `#reader/<source_id>/<encoded path>`: navigation decodes each part.
+  const sourceId = routeParam();
+  const path = routeSub();
   const $ = (name) => root.querySelector(`[data-reader-${name}]`);
   const image = $("image");
   const message = $("message");
