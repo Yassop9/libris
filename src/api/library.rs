@@ -1,6 +1,5 @@
 use crate::config::AppConfig;
-use crate::device::detect::{discover as discover_vivlio, is_vivlio_root, status as device_status};
-use crate::device::plugins::list_plugins;
+use crate::device::detect::discover as discover_vivlio;
 use crate::library::catalog::{build as build_catalog, source_id as catalog_source_id};
 use crate::library::covers::{canonical_book_path, extract as extract_cover};
 use crate::library::roots::{add_external_root, remove_root};
@@ -9,7 +8,7 @@ use crate::platform;
 use serde::Deserialize;
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use tiny_http::{Header, Method, Request, Response, StatusCode};
+use tiny_http::{Header, Request, Response, StatusCode};
 
 #[derive(Deserialize)]
 struct RootRequest {
@@ -21,67 +20,12 @@ struct RemoveRootRequest {
     id: String,
 }
 
-pub fn handle(mut request: Request) {
-    if !local_host(&request) || !same_origin(&request) {
-        respond(
-            request,
-            StatusCode(403),
-            json!({"error":"Origine refusée."}),
-        );
-        return;
-    }
-
-    let path = request.url().split('?').next().unwrap_or_default();
-    if request.method() == &Method::Get && path == "/api/library/cover" {
-        cover_response(request);
-        return;
-    }
-    // Requests run on their own threads: config changes (load, edit, save) must not interleave.
-    static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _write_guard = (request.method() != &Method::Get).then(|| {
-        WRITES
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    });
-    let result = match (request.method(), path) {
-        (&Method::Get, "/api/library/roots") => list_roots(),
-        (&Method::Get, "/api/library/catalog") => catalog(),
-        (&Method::Get, "/api/library") => scan_roots(),
-        (&Method::Get, "/api/device") => device(),
-        (&Method::Get, "/api/device/plugins") => device_plugins(),
-        (&Method::Get, "/api/stats") => statistics(),
-        (&Method::Post, "/api/library/roots") => {
-            let body = read_body(&mut request);
-            body.and_then(add_root)
-        }
-        (&Method::Post, "/api/library/roots/select") => select_root(),
-        (&Method::Post, "/api/device/select") => select_device(),
-        (&Method::Delete, "/api/library/roots") => {
-            let body = read_body(&mut request);
-            body.and_then(remove_selected_root)
-        }
-        _ => {
-            respond(
-                request,
-                StatusCode(404),
-                json!({"error":"Route introuvable."}),
-            );
-            return;
-        }
-    };
-
-    match result {
-        Ok(value) => respond(request, StatusCode(200), value),
-        Err(message) => respond(request, StatusCode(400), json!({"error":message})),
-    }
-}
-
-fn list_roots() -> Result<serde_json::Value, String> {
+pub(super) fn list_roots() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     Ok(json!({"roots": config.library_roots}))
 }
 
-fn scan_roots() -> Result<serde_json::Value, String> {
+pub(super) fn scan_roots() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let mut roots: Vec<_> = config
         .library_roots
@@ -111,13 +55,13 @@ fn scan_roots() -> Result<serde_json::Value, String> {
     Ok(json!({"roots":roots}))
 }
 
-fn catalog() -> Result<serde_json::Value, String> {
+pub(super) fn catalog() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let vivlio = discover_vivlio(config.vivlio_path.as_deref());
     Ok(json!(locked_catalog(&config, vivlio.as_deref())))
 }
 
-fn locked_catalog(
+pub(super) fn locked_catalog(
     config: &AppConfig,
     vivlio: Option<&std::path::Path>,
 ) -> crate::library::catalog::LibraryCatalog {
@@ -129,7 +73,7 @@ fn locked_catalog(
     build_catalog(config, vivlio)
 }
 
-fn cover_response(request: Request) {
+pub(super) fn cover_response(request: Request) {
     let (source_id, relative_path) = match parse_cover_query(request.url()) {
         Ok(query) => query,
         Err(message) => {
@@ -220,7 +164,7 @@ fn cover_response(request: Request) {
     }
 }
 
-fn cover_source_root(
+pub(super) fn cover_source_root(
     config: &AppConfig,
     vivlio: Option<&Path>,
     wanted_id: &str,
@@ -237,7 +181,7 @@ fn cover_source_root(
         .map(|path| path.join("Livres"))
 }
 
-fn parse_cover_query(url: &str) -> Result<(String, PathBuf), String> {
+pub(super) fn parse_cover_query(url: &str) -> Result<(String, PathBuf), String> {
     let query = url
         .split_once('?')
         .map(|(_, query)| query)
@@ -268,7 +212,7 @@ fn parse_cover_query(url: &str) -> Result<(String, PathBuf), String> {
     }
 }
 
-fn decode_query_component(value: &str) -> Result<String, String> {
+pub(super) fn decode_query_component(value: &str) -> Result<String, String> {
     let bytes = value.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -292,7 +236,7 @@ fn decode_query_component(value: &str) -> Result<String, String> {
     String::from_utf8(decoded).map_err(|_| "Le chemin doit être encodé en UTF-8.".to_owned())
 }
 
-fn query_hex(value: u8) -> Option<u8> {
+pub(super) fn query_hex(value: u8) -> Option<u8> {
     match value {
         b'0'..=b'9' => Some(value - b'0'),
         b'a'..=b'f' => Some(value - b'a' + 10),
@@ -301,11 +245,11 @@ fn query_hex(value: u8) -> Option<u8> {
     }
 }
 
-fn resolve_cover_path(root: &Path, relative_path: &Path) -> Result<PathBuf, String> {
+pub(super) fn resolve_cover_path(root: &Path, relative_path: &Path) -> Result<PathBuf, String> {
     canonical_book_path(root, relative_path).map_err(|error| error.to_string())
 }
 
-fn respond_cover(request: Request, status: StatusCode, mime_type: &str, body: &str) {
+pub(super) fn respond_cover(request: Request, status: StatusCode, mime_type: &str, body: &str) {
     let header = Header::from_bytes("Content-Type", mime_type).expect("MIME de réponse valide");
     let response = Response::from_string(body.to_owned())
         .with_status_code(status)
@@ -313,85 +257,7 @@ fn respond_cover(request: Request, status: StatusCode, mime_type: &str, body: &s
     let _ = request.respond(response);
 }
 
-fn device() -> Result<serde_json::Value, String> {
-    let config = AppConfig::load().map_err(|error| error.to_string())?;
-    Ok(json!(device_status(config.vivlio_path.as_deref())))
-}
-
-fn device_plugins() -> Result<serde_json::Value, String> {
-    let config = AppConfig::load().map_err(|error| error.to_string())?;
-    let Some(path) = discover_vivlio(config.vivlio_path.as_deref()) else {
-        return Ok(json!({"connected":false,"plugins":[]}));
-    };
-    let plugins =
-        list_plugins(&path.join("applications/koreader")).map_err(|error| error.to_string())?;
-    Ok(json!({"connected":true,"plugins":plugins}))
-}
-
-fn statistics() -> Result<serde_json::Value, String> {
-    let config = AppConfig::load().map_err(|error| error.to_string())?;
-    let Some(path) = discover_vivlio(config.vivlio_path.as_deref()) else {
-        return Ok(
-            json!({"available":false,"message":"Branche la Vivlio pour lire les statistiques KOReader."}),
-        );
-    };
-    let source = path.join("applications/koreader/settings/statistics.sqlite3");
-    if !source.is_file() {
-        return Ok(
-            json!({"available":false,"message":"Aucune base de statistiques KOReader trouvée sur la liseuse."}),
-        );
-    }
-    let config_path = crate::config::config_path().map_err(|error| error.to_string())?;
-    let cache = config_path
-        .parent()
-        .ok_or("Dossier de configuration introuvable.")?
-        .join("cache/koreader-statistics.sqlite3");
-    let mut snapshot = crate::stats::koreader::read_snapshot(&source, &cache)
-        .map_err(|error| format!("Lecture des statistiques impossible : {error}"))?;
-    link_stats_to_works(
-        &mut snapshot,
-        &locked_catalog(&config, Some(&path)),
-        &path.join("applications/koreader"),
-    );
-    Ok(json!({"available":true,"stats":snapshot}))
-}
-
-/// KOReader identifies books by the fingerprint stored in their `.sdr` sidecar; the sidecar
-/// gives the book's path on the reader, matched to a library copy by path, then file name.
-fn link_stats_to_works(
-    snapshot: &mut crate::stats::summary::StatsSnapshot,
-    catalog: &crate::library::catalog::LibraryCatalog,
-    koreader_root: &std::path::Path,
-) {
-    use std::collections::HashMap;
-    let fingerprints = crate::device::progress::sidecar_fingerprints(koreader_root);
-    let mut by_path = HashMap::new();
-    let mut by_name = HashMap::new();
-    for item in &catalog.items {
-        for copy in &item.copies {
-            by_path.insert(copy.relative_path.clone(), item.id.as_str());
-            if let Some(name) = copy.relative_path.file_name() {
-                by_name.insert(name.to_string_lossy().to_lowercase(), item.id.as_str());
-            }
-        }
-    }
-    for book in &mut snapshot.books {
-        let Some(path) = fingerprints.get(&book.md5) else {
-            continue;
-        };
-        let by_file_name = || {
-            let name = path.file_name()?.to_string_lossy().to_lowercase();
-            by_name.get(&name).copied()
-        };
-        book.work_id = by_path
-            .get(path)
-            .copied()
-            .or_else(by_file_name)
-            .map(str::to_owned);
-    }
-}
-
-fn add_root(body: String) -> Result<serde_json::Value, String> {
+pub(super) fn add_root(body: String) -> Result<serde_json::Value, String> {
     let input: RootRequest = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut config = AppConfig::load().map_err(|error| error.to_string())?;
     let protected = config
@@ -410,7 +276,7 @@ fn add_root(body: String) -> Result<serde_json::Value, String> {
     Ok(json!({"roots":config.library_roots}))
 }
 
-fn select_root() -> Result<serde_json::Value, String> {
+pub(super) fn select_root() -> Result<serde_json::Value, String> {
     let Some(path) = platform::choose_folder().map_err(|error| error.to_string())? else {
         return Ok(json!({"cancelled":true}));
     };
@@ -418,20 +284,7 @@ fn select_root() -> Result<serde_json::Value, String> {
     add_root(body)
 }
 
-fn select_device() -> Result<serde_json::Value, String> {
-    let Some(path) = platform::choose_folder().map_err(|error| error.to_string())? else {
-        return Ok(json!({"cancelled":true}));
-    };
-    if !is_vivlio_root(&path) {
-        return Err("Ce dossier ne ressemble pas à une Vivlio : les dossiers Livres et applications/koreader sont requis.".into());
-    }
-    let mut config = AppConfig::load().map_err(|error| error.to_string())?;
-    config.vivlio_path = Some(path.canonicalize().map_err(|error| error.to_string())?);
-    config.save().map_err(|error| error.to_string())?;
-    Ok(json!(device_status(config.vivlio_path.as_deref())))
-}
-
-fn remove_selected_root(body: String) -> Result<serde_json::Value, String> {
+pub(super) fn remove_selected_root(body: String) -> Result<serde_json::Value, String> {
     let input: RemoveRootRequest =
         serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut config = AppConfig::load().map_err(|error| error.to_string())?;
@@ -440,50 +293,6 @@ fn remove_selected_root(body: String) -> Result<serde_json::Value, String> {
     }
     config.save().map_err(|error| error.to_string())?;
     Ok(json!({"roots":config.library_roots}))
-}
-
-fn read_body(request: &mut Request) -> Result<String, String> {
-    let mut body = String::new();
-    request
-        .as_reader()
-        .read_to_string(&mut body)
-        .map_err(|error| error.to_string())?;
-    if body.len() > 16 * 1024 {
-        return Err("La requête est trop volumineuse.".into());
-    }
-    Ok(body)
-}
-
-fn local_host(request: &Request) -> bool {
-    request
-        .headers()
-        .iter()
-        .find(|header| header.field.equiv("Host"))
-        .map(|header| matches!(header.value.as_str(), "127.0.0.1:8766" | "localhost:8766"))
-        .unwrap_or(false)
-}
-
-fn same_origin(request: &Request) -> bool {
-    request
-        .headers()
-        .iter()
-        .find(|header| header.field.equiv("Origin"))
-        .map(|header| {
-            matches!(
-                header.value.as_str(),
-                "http://127.0.0.1:8766" | "http://localhost:8766"
-            )
-        })
-        .unwrap_or(true)
-}
-
-fn respond(request: Request, status: StatusCode, body: serde_json::Value) {
-    let header = Header::from_bytes("Content-Type", "application/json; charset=utf-8")
-        .expect("header JSON valide");
-    let response = Response::from_string(body.to_string())
-        .with_status_code(status)
-        .with_header(header);
-    let _ = request.respond(response);
 }
 
 #[cfg(test)]
