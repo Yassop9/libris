@@ -5,9 +5,6 @@
 //! Quantité : secondes de lecture par (œuvre, jour), comme l'ancien outil ; les chapitres lus ne sont
 //! connus qu'en cumul par œuvre (Tachimanga ne les date pas par jour).
 
-// Public API not wired into the app yet.
-#![allow(dead_code, unused_imports)]
-
 mod matching;
 mod store;
 #[cfg(test)]
@@ -20,8 +17,12 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-pub use matching::{match_works, Candidate, Match, MatchKind, UserLinks};
-pub use store::{import, remove_link, set_link, summary, ImportReport, Summary};
+#[cfg(test)]
+pub use matching::MatchKind;
+pub use matching::{match_works, Candidate, Match, UserLinks};
+#[cfg(test)]
+pub use store::WorkTotal;
+pub use store::{import, remove_link, set_link, summary, works, Summary};
 
 const MAX_DB_BYTES: u64 = 1 << 30;
 // Tachiyomi tracker ids shared by Tachimanga.

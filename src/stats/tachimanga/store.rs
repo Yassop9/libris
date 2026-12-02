@@ -148,6 +148,15 @@ impl UserLinks {
     }
 }
 
+/// Stored works (latest metadata), for matching against the library.
+pub fn works(store_path: &Path) -> Result<Vec<Work>, String> {
+    Ok(load(store_path)?
+        .works
+        .into_values()
+        .map(|stored| stored.work)
+        .collect())
+}
+
 pub fn summary(store_path: &Path) -> Result<Summary, String> {
     let store = load(store_path)?;
     let mut by_day: BTreeMap<&str, (u64, usize)> = BTreeMap::new();

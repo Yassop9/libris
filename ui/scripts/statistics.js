@@ -1,21 +1,163 @@
-import { apiGet, escapeHtml, formatRelative } from "./api.js";
+import { apiDelete, apiGet, apiPost, apiPostBytes, escapeHtml, formatRelative } from "./api.js";
+import { toast, withBusy } from "./ui-kit.js";
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+const VIEWS = [["koreader", "Liseuse (KOReader)"], ["tachimanga", "Tachimanga"], ["global", "Vue globale"]];
 
 export async function initializeStatistics() {
   const root = document.querySelector("#statistics-content");
   if (!root) return;
-  root.innerHTML = `<div class="empty-state">Lecture des statistiques de la Vivlio…</div>`;
-  try {
-    const data = await apiGet("/api/stats");
-    if (!data.available) {
-      root.innerHTML = `<div class="empty-state"><strong>Statistiques indisponibles</strong><p>${escapeHtml(data.message)}</p></div>`;
+  let view = "koreader";
+  let koreader = null;
+  let tachimanga = null;
+  root.innerHTML = `<div class="stats-views" role="group" aria-label="Source des statistiques">${VIEWS.map(([id, label]) => `<button class="filter-chip" type="button" data-stats-view="${id}">${label}</button>`).join("")}</div><div id="stats-view" aria-live="polite"></div>`;
+  const panel = root.querySelector("#stats-view");
+  // Each source loads once per visit; a failure of one never hides the other.
+  const loadKoreader = () => (koreader ||= apiGet("/api/stats").catch((error) => ({ available: false, message: error.message })));
+  const loadTachimanga = (force = false) => (!force && tachimanga) || (tachimanga = apiGet("/api/tachimanga"));
+  const show = async () => {
+    root.querySelectorAll("[data-stats-view]").forEach((button) => {
+      const active = button.dataset.statsView === view;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    panel.innerHTML = `<div class="empty-state">Lecture des statistiques…</div>`;
+    const current = view;
+    try {
+      let html;
+      if (view === "koreader") {
+        const data = await loadKoreader();
+        html = data.available ? render(data.stats) : `<div class="empty-state"><strong>Statistiques indisponibles</strong><p>${escapeHtml(data.message)}</p></div>`;
+      } else if (view === "tachimanga") {
+        html = renderTachimanga(await loadTachimanga());
+      } else {
+        html = renderGlobal(await loadKoreader(), await loadTachimanga());
+      }
+      if (current === view && panel.isConnected) panel.innerHTML = html;
+    } catch (error) {
+      tachimanga = null;
+      if (panel.isConnected) panel.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
+    }
+  };
+  async function changeLink(control, task) {
+    control.disabled = true;
+    try {
+      await task();
+      await loadTachimanga(true);
+      await show();
+    } catch (error) {
+      control.disabled = false;
+      toast(error.message, "error");
+    }
+  }
+  root.addEventListener("click", async (event) => {
+    const tab = event.target.closest("[data-stats-view]");
+    if (tab) {
+      view = tab.dataset.statsView;
+      return show();
+    }
+    if (event.target.closest("[data-tm-file]")) return root.querySelector("[data-tm-input]").click();
+    const link = event.target.closest("[data-tm-link]");
+    if (link) return changeLink(link, () => apiPost("/api/tachimanga/link", { work_id: link.dataset.work, item_id: link.dataset.item || null }));
+    const unlink = event.target.closest("[data-tm-unlink]");
+    if (unlink) return changeLink(unlink, () => apiDelete("/api/tachimanga/link", { work_id: unlink.dataset.tmUnlink }));
+  });
+  root.addEventListener("change", async (event) => {
+    const input = event.target.closest("[data-tm-input]");
+    if (input?.files[0]) {
+      const file = input.files[0];
+      input.value = "";
+      const button = root.querySelector("[data-tm-file]");
+      try {
+        const report = await withBusy(button, "Import en cours…", () => apiPostBytes("/api/tachimanga/import", file));
+        toast(report.already_imported ? "Cette sauvegarde était déjà importée." : `Import terminé : ${report.new_works} nouvelle(s) œuvre(s), ${report.changed_days} jour(s) mis à jour.`);
+        await loadTachimanga(true);
+        await show();
+      } catch (error) {
+        toast(error.message, "error");
+      }
       return;
     }
-    root.innerHTML = render(data.stats);
-  } catch (error) {
-    root.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
+    const select = event.target.closest("[data-tm-select]");
+    if (select?.value) await changeLink(select, () => apiPost("/api/tachimanga/link", { work_id: select.dataset.tmSelect, item_id: select.value }));
+  });
+  await show();
+}
+
+const MATCH_LABELS = { user_link: "Associé par toi", tracker: "Même identifiant AniList/MAL", source_url: "Même adresse source" };
+
+function importButton() {
+  return `<input type="file" accept=".tmb" hidden data-tm-input /><button class="button button-primary" type="button" data-tm-file>Importer une sauvegarde .tmb</button>`;
+}
+
+function dayItems(data) {
+  return data.imported ? data.by_day.map((day) => ({ date: day.day, seconds: day.seconds })) : [];
+}
+
+function renderTachimanga(data) {
+  if (!data.imported) {
+    return `<div class="empty-state"><strong>Aucune sauvegarde Tachimanga importée</strong><p>Importe une sauvegarde .tmb pour voir ton temps de lecture de mangas.</p>${importButton()}</div>`;
   }
+  const days = dayItems(data);
+  return `
+    <section class="metric-grid">
+      ${metric("Temps de lecture", formatDuration(data.total_seconds), `${formatNumber(days.length)} jours avec lecture`)}
+      ${metric("Œuvres", formatNumber(data.works.length), "Lues dans Tachimanga")}
+      ${metric("Chapitres lus", formatNumber(data.works.reduce((sum, work) => sum + work.chapters_read, 0)), "Cumul par œuvre")}
+      <article class="metric-card">${importButton()}<span class="metric-foot">Les sauvegardes déjà importées sont ignorées.</span></article>
+    </section>
+    <section class="dashboard-bottom stats-layout">
+      <article class="chart-card">
+        ${heading("Temps de lecture", "Tachimanga · par jour · 30 derniers jours")}
+        ${bars(lastDays(days, 30), (day, index) => (index % 5 === 4 ? Number(day.date.slice(8)) : ""))}
+        <p class="chart-note">Les jours sont ceux enregistrés par Tachimanga, dans le fuseau de l’iPhone.</p>
+      </article>
+      <article class="chart-card tm-works">
+        ${heading("Œuvres lues", "Temps, chapitres et œuvre correspondante dans ta bibliothèque")}
+        <div class="file-list">${data.works.slice(0, 100).map((work) => workRow(work, data.items)).join("")}</div>
+      </article>
+    </section>`;
+}
+
+function workRow(work, items) {
+  const match = work.match;
+  const libraryLink = (title) => `<a class="text-link" href="#library/${encodeURIComponent(match.item_id)}">${escapeHtml(title || "Œuvre de la bibliothèque")}</a>`;
+  let state = `<small>Aucune œuvre correspondante</small>`;
+  if (match && match.kind !== "suggestion") {
+    state = `${libraryLink(match.item_title)} <small>${MATCH_LABELS[match.kind]}</small>${match.kind === "user_link" ? ` <button class="filter-chip" type="button" data-tm-unlink="${escapeHtml(work.work_id)}">Dissocier</button>` : ""}`;
+  } else if (match) {
+    const attrs = `data-work="${escapeHtml(work.work_id)}"`;
+    state = `<span>Peut-être : ${libraryLink(match.item_title)}</span> <button class="filter-chip" type="button" data-tm-link ${attrs} data-item="${escapeHtml(match.item_id)}">Associer</button> <button class="filter-chip" type="button" data-tm-link ${attrs}>Ce n’est pas la même œuvre</button>`;
+  }
+  const choose = `<select data-tm-select="${escapeHtml(work.work_id)}" aria-label="Associer ${escapeHtml(work.title)} à une œuvre de la bibliothèque"><option value="">Associer à…</option>${items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.title)}</option>`).join("")}</select>`;
+  return `<div><span><strong>${escapeHtml(work.title)}</strong><small>${state}</small>${choose}</span><span class="file-size">${formatDuration(work.seconds)} · ${formatNumber(work.chapters_read)} ch.</span></div>`;
+}
+
+function renderGlobal(koreader, tachimanga) {
+  if (!koreader.available && !tachimanga.imported) {
+    return `<div class="empty-state"><strong>Rien à combiner pour l’instant</strong><p>Branche la Vivlio ou importe une sauvegarde Tachimanga pour voir tout ton temps de lecture.</p>${importButton()}</div>`;
+  }
+  const koTotal = koreader.available ? koreader.stats.total_seconds : 0;
+  const ko = new Map((koreader.available ? koreader.stats.days : []).map((day) => [day.date, day.seconds]));
+  const tm = new Map(dayItems(tachimanga).map((day) => [day.date, day.seconds]));
+  // Separate apps, so the two durations add up without overlap.
+  const combined = lastDays([], 30).map(({ date }) => {
+    const [a, b] = [ko.get(date) || 0, tm.get(date) || 0];
+    return { date: `${date} · KOReader ${formatDuration(a)} · Tachimanga ${formatDuration(b)}`, day: date, seconds: a + b };
+  });
+  return `
+    <section class="metric-grid">
+      ${metric("Temps total", formatDuration(koTotal + (tachimanga.total_seconds || 0)), "KOReader + Tachimanga")}
+      ${metric("KOReader", formatDuration(koTotal), koreader.available ? "Livres sur la liseuse" : "Liseuse non disponible")}
+      ${metric("Tachimanga", formatDuration(tachimanga.total_seconds || 0), tachimanga.imported ? "Mangas sur l’iPhone" : "Aucune sauvegarde importée")}
+      <article class="metric-card">${importButton()}<span class="metric-foot">Ajoute une sauvegarde plus récente.</span></article>
+    </section>
+    <article class="chart-card">
+      ${heading("Temps de lecture combiné", "KOReader + Tachimanga · par jour · 30 derniers jours")}
+      ${bars(combined, (day, index) => (index % 5 === 4 ? Number(day.day.slice(8)) : ""))}
+      <p class="chart-note">Survole une barre pour voir la part de chaque source. Les jours KOReader sont en heure locale du Mac ; ceux de Tachimanga sont ceux de l’iPhone, donc un jour peut différer autour de minuit.</p>
+    </article>`;
 }
 
 function render(stats) {

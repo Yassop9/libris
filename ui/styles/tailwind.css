@@ -578,3 +578,8 @@ summary.journal-head { cursor: pointer; }
 .transfer-row small { color: var(--muted); }
 .transfer-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .transfer-check { flex-direction: row; align-items: center; gap: 8px; }
+
+/* === Tachimanga === */
+.stats-views { display: flex; gap: 6px; margin-bottom: 16px; }
+.tm-works select { margin-top: 6px; max-width: 100%; min-height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; }
+.tm-works small .filter-chip { margin-left: 4px; border-color: var(--border); }
