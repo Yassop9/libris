@@ -1,0 +1,9 @@
+{
+  "name": "libris-lnreader-engine",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Moteur isole executant les plugins LNReader (lecture seule) pour Libris. Dependances : npm ci",
+  "license": "MIT",
+  "scripts": { "setup": "npm ci" },
+  "dependencies": { "cheerio": "1.0.0", "dayjs": "1.11.13", "htmlparser2": "9.1.0", "undici": "6.29.1" }
+}

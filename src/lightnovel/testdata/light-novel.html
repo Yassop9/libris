@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Synthetic fixture shaped like the Yarashii "Light Novel" category page (no content copied from the site).
+     What yarashii::catalog reads: div.td_module_wrap blocks, their a.td-post-category, the link in
+     h3.entry-title and the first img; pagination follows an a.next / rel="next" link on an allowed host. -->
+<html lang="fr">
+<head><meta charset="UTF-8"><title>Light Novel – exemple</title></head>
+<body>
+<!-- Mega menu entries look alike but lack td_module_wrap: ignored even in the Light Novel category. -->
+<div class="td_module_mega_menu td_mod_mega_menu">
+  <a href="https://www.yarashii.fr/light-novel" class="td-post-category">Light Novel</a>
+  <h3 class="entry-title td-module-title"><a href="https://www.yarashii.fr/menu-seulement/">Menu Seulement</a></h3>
+</div>
+
+<div class="td_module_1 td_module_wrap td-animation-stack">
+  <div class="td-module-thumb"><a href="https://www.yarashii.fr/premier-exemple/"><img class="entry-thumb" src="https://www.yarashii.fr/wp-content/uploads/premier-exemple-324x160.jpg" alt=""></a></div>
+  <a href="https://www.yarashii.fr/light-novel" class="td-post-category">Light Novel</a>
+  <h3 class="entry-title td-module-title"><a href="https://www.yarashii.fr/premier-exemple/" title="Premier Exemple">Premier Exemple</a></h3>
+</div>
+<!-- Named entities in titles are decoded. -->
+<div class="td_module_1 td_module_wrap td-animation-stack">
+  <div class="td-module-thumb"><a href="https://www.yarashii.fr/fille-du-roi-fictif/"><img class="entry-thumb" src="https://www.yarashii.fr/wp-content/uploads/fille-324x160.jpg" alt=""></a></div>
+  <a href="https://www.yarashii.fr/light-novel" class="td-post-category">Light Novel</a>
+  <h3 class="entry-title td-module-title"><a href="https://www.yarashii.fr/fille-du-roi-fictif/">La Fille du Roi Fictif &#8211; L&rsquo;Exemple</a></h3>
+</div>
+<div class="td_module_1 td_module_wrap td-animation-stack">
+  <div class="td-module-thumb"><a href="https://www.yarashii.fr/la-boite-exemple/"><img class="entry-thumb" src="https://www.yarashii.fr/wp-content/uploads/boite-exemple-324x160.jpg" alt=""></a></div>
+  <a href="https://www.yarashii.fr/light-novel" class="td-post-category">Light Novel</a>
+  <h3 class="entry-title td-module-title"><a href="https://www.yarashii.fr/la-boite-exemple/">La Boite Exemple</a></h3>
+</div>
+<!-- The same project listed twice is kept once. -->
+<div class="td_module_1 td_module_wrap td-animation-stack">
+  <a href="https://www.yarashii.fr/light-novel" class="td-post-category">Light Novel</a>
+  <h3 class="entry-title td-module-title"><a href="https://www.yarashii.fr/la-boite-exemple/">La Boite Exemple</a></h3>
+</div>
+<!-- Another category, and a link outside https://www.yarashii.fr/: both skipped. -->
+<div class="td_module_1 td_module_wrap td-animation-stack">
+  <a href="https://www.yarashii.fr/film" class="td-post-category">Film</a>
+  <h3 class="entry-title td-module-title"><a href="https://www.yarashii.fr/un-film-exemple/">Un Film Exemple</a></h3>
+</div>
+<div class="td_module_1 td_module_wrap td-animation-stack">
+  <a href="https://www.yarashii.fr/light-novel" class="td-post-category">Light Novel</a>
+  <h3 class="entry-title td-module-title"><a href="http://www.yarashii.fr/sans-https/">Sans HTTPS</a></h3>
+</div>
+
+<!-- The site paginates with an AJAX link (href="#"): not a page to follow. -->
+<div class="td-next-prev-wrap"><a href="#" class="td-ajax-prev-page ajax-page-disabled" aria-label="prev-page"></a><a href="#" class="td-ajax-next-page" aria-label="next-page"></a></div>
+</body>
+</html>

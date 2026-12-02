@@ -1,5 +1,6 @@
 import { coverMarkup, escapeHtml, loadCatalog } from "./api.js";
 import { renderIcons } from "./icons.js";
+import { initializeLightNovels } from "./lightnovels.js";
 
 const sourcesKey = "libris-sources";
 const catalogs = {
@@ -73,6 +74,7 @@ export function initializeSearch() {
   const novelForm = root.querySelector("[data-novel-search]");
   const novelResults = root.querySelector("#novel-results");
   if (!form || !results) return;
+  initializeLightNovels(root);
 
   modeButtons.forEach((button) => button.addEventListener("click", () => {
     modeButtons.forEach((item) => {

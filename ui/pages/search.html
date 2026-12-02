@@ -59,4 +59,22 @@
   <section class="content-section" id="novel-results" aria-live="polite">
     <div class="empty-state"><strong>Tes light novels</strong><p>Lance une recherche vide pour tous les afficher.</p></div>
   </section>
+  <section class="content-section ln-online" data-ln-online>
+    <div class="section-heading">
+      <div>
+        <h2>Télécharger en ligne</h2>
+        <p>Sources françaises LNReader et Yarashii. Usage personnel : ne télécharge que ce que tu as le droit de lire hors ligne.</p>
+      </div>
+    </div>
+    <div data-ln-setup></div>
+    <form class="ln-form card-surface" data-ln-form role="search">
+      <label class="visually-hidden" for="ln-source">Source</label>
+      <select id="ln-source" name="source" disabled><option>Chargement…</option></select>
+      <label class="visually-hidden" for="ln-query">Titre à chercher</label>
+      <input id="ln-query" name="q" type="search" placeholder="Titre du light novel…" autocomplete="off" required />
+      <button class="button button-primary" type="submit">Rechercher</button>
+    </form>
+    <div id="ln-results" aria-live="polite"></div>
+    <div class="card-surface ln-novel" data-ln-novel hidden></div>
+  </section>
 </section>
