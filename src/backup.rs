@@ -185,6 +185,9 @@ pub fn list(data_dir: &Path) -> Result<Vec<BackupInfo>, String> {
 
 /// Creates an Automatic backup unless one younger than 24 h exists; `None` when not due.
 pub fn create_automatic_if_due(data_dir: &Path) -> Result<Option<BackupInfo>, String> {
+    if !DATA_FILES.iter().any(|name| data_dir.join(name).is_file()) {
+        return Ok(None);
+    }
     let newest = list(data_dir)?
         .into_iter()
         .find(|b| b.reason == Reason::Automatic);
@@ -247,6 +250,8 @@ mod tests {
 
     #[test]
     fn automatic_backup_only_when_due() {
+        let empty = crate::store::test_dir("backup-empty");
+        assert!(create_automatic_if_due(&empty).unwrap().is_none());
         let dir = setup();
         assert!(create_automatic_if_due(&dir).unwrap().is_some());
         assert!(create_automatic_if_due(&dir).unwrap().is_none());
