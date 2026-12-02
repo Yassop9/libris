@@ -8,7 +8,7 @@ import { toast, withBusy } from "./ui-kit.js";
 const where = (copy) => (copy.source_kind === "vivlio" ? "Vivlio" : "Mac");
 
 export function renderVolumePage(container, item, volume, { onShelvesChange } = {}) {
-  const readable = volume.copies.find((copy) => ["cbz", "zip"].includes(extensionOf(copy.relative_path)));
+  const readable = volume.copies.find((copy) => ["cbz", "zip", "epub"].includes(extensionOf(copy.relative_path)));
   const lastRead = volume.progress?.last_read_unix;
   const facts = [item.author, typeLabel(item), volume.format, formatSize(volume.size)].filter(Boolean);
   const onDevice = onReader(volume).length > 0;

@@ -97,6 +97,11 @@ impl Book {
 
     /// Err = not a readable zip. Ok(Skip) = readable but out of scope.
     pub fn open(path: &Path) -> Result<Opened, String> {
+        Self::open_with(path, false)
+    }
+
+    /// `allow_fixed`: keep fixed-layout books (the reader shows their pages as-is).
+    pub fn open_with(path: &Path, allow_fixed: bool) -> Result<Opened, String> {
         let file = File::open(path).map_err(|e| format!("Lecture impossible : {e}"))?;
         let zip = ZipArchive::new(file)
             .map_err(|e| format!("EPUB illisible (archive ZIP invalide) : {e}"))?;
@@ -150,7 +155,7 @@ impl Book {
                     && e.attr("properties")
                         .contains("rendition:layout-pre-paginated"))
         });
-        if fixed {
+        if fixed && !allow_fixed {
             return skip("Non applicable : mise en page fixe (fixed-layout).");
         }
         let mut ids = vec![];

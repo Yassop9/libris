@@ -1,4 +1,5 @@
 import { apiGet } from "./api.js";
+import { initializeEpubReader } from "./reader-epub.js";
 import { routeParam, routeSub } from "./navigation.js";
 
 const RTL_KEY = "libris.reader.rtl";
@@ -18,10 +19,11 @@ export async function initializeReader() {
   const pageUrl = (index) => `/api/reader/page?${query}&index=${index}`;
   const progressKey = `libris.reader.page.${sourceId}/${path}`;
   $("title").textContent = path.split("/").pop() || "Lecture";
+  const close = () => (history.state?.depth > 0 ? history.back() : (location.hash = "library"));
+  if (/\.epub$/i.test(path)) return initializeEpubReader({ root, sourceId, path, query, close, $ });
   rtlBox.checked = localStorage.getItem(RTL_KEY) === "1";
   rtlBox.addEventListener("change", () => localStorage.setItem(RTL_KEY, rtlBox.checked ? "1" : "0"));
 
-  const close = () => (history.state?.depth > 0 ? history.back() : (location.hash = "library"));
   $("close").addEventListener("click", close);
 
   let count = 0;

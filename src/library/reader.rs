@@ -145,10 +145,114 @@ pub fn get_override(dir: &Path, source_id: &str, path: &Path) -> Option<(Vec<u8>
     Some((bytes, entry.mime.clone()))
 }
 
+/// Spine of an EPUB as archive paths, in reading order (fixed-layout books included).
+pub fn epub_spine(book: &Path) -> Result<Vec<String>, String> {
+    match crate::epub::book::Book::open_with(book, true)? {
+        crate::epub::book::Opened::Book(b) => Ok(b.spine),
+        crate::epub::book::Opened::Skip(reason) => Err(reason),
+    }
+}
+
+fn epub_mime(name: &str) -> &'static str {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "xhtml" | "xht" => "application/xhtml+xml; charset=utf-8",
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Raw bytes and MIME type of an archive entry; `inner` must be a plain relative path.
+pub fn epub_file(book: &Path, inner: &str) -> Result<(Vec<u8>, &'static str), String> {
+    if inner.is_empty()
+        || inner.starts_with('/')
+        || inner.contains('\\')
+        || inner.split('/').any(|part| part == ".." || part == ".")
+    {
+        return Err("Chemin interne refusé.".into());
+    }
+    let mut archive = open(book)?;
+    let entry = archive
+        .by_name(inner)
+        .map_err(|_| "Fichier introuvable.".to_owned())?;
+    if entry.size() > MAX_ENTRY_BYTES {
+        return Err("Fichier trop volumineux.".into());
+    }
+    let mut bytes = Vec::new();
+    entry
+        .take(MAX_ENTRY_BYTES)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    Ok((bytes, epub_mime(inner)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn epub_spine_files_and_traversal() {
+        let dir = crate::store::test_dir("reader-epub");
+        let path = dir.join("b.epub");
+        let mut w = zip::ZipWriter::new(File::create(&path).unwrap());
+        let files = [
+            (
+                "META-INF/container.xml",
+                r#"<container><rootfiles><rootfile full-path="OEBPS/c.opf"/></rootfiles></container>"#,
+            ),
+            (
+                "OEBPS/c.opf",
+                r#"<package><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b%20b.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>"#,
+            ),
+            ("OEBPS/a.xhtml", "<p>a</p>"),
+            ("OEBPS/b b.xhtml", "<p>b</p>"),
+        ];
+        for (name, body) in files {
+            w.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            w.write_all(body.as_bytes()).unwrap();
+        }
+        w.finish().unwrap();
+        assert_eq!(
+            epub_spine(&path).unwrap(),
+            ["OEBPS/b b.xhtml", "OEBPS/a.xhtml"]
+        );
+        let (bytes, mime) = epub_file(&path, "OEBPS/a.xhtml").unwrap();
+        assert_eq!(
+            (bytes.as_slice(), mime),
+            (&b"<p>a</p>"[..], "application/xhtml+xml; charset=utf-8")
+        );
+        for bad in [
+            "../x",
+            "OEBPS/../META-INF/container.xml",
+            "/OEBPS/a.xhtml",
+            "a\\b",
+            "",
+            "nope.xhtml",
+        ] {
+            assert!(epub_file(&path, bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn epub_mime_mapping() {
+        assert_eq!(epub_mime("x.CSS"), "text/css; charset=utf-8");
+        assert_eq!(epub_mime("f.woff2"), "font/woff2");
+        assert_eq!(epub_mime("i.svg"), "image/svg+xml");
+        assert_eq!(epub_mime("i.jpeg"), "image/jpeg");
+        assert_eq!(epub_mime("x.bin"), "application/octet-stream");
+    }
 
     fn zip(dir: &Path, names: &[&str]) -> std::path::PathBuf {
         let path = dir.join("b.cbz");

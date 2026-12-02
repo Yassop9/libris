@@ -4,7 +4,7 @@
 //! (no visible text, image, link, TOC target or anchor lost) and only then moved into place.
 #![allow(dead_code)] // not wired into the API yet
 
-mod book;
+pub(crate) mod book;
 mod css;
 mod dom;
 mod optim;
