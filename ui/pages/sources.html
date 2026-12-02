@@ -35,9 +35,36 @@
       ><button class="toggle-switch on" type="button" role="switch" aria-checked="true" aria-label="Activer Project Gutenberg" data-source-toggle="gutenberg"><i></i></button>
     </div>
   </article>
-  <article class="source-card source-card-add">
-    <span class="add-source-icon" data-icon="plus" aria-hidden="true"></span>
-    <h2>Autres connecteurs</h2>
-    <p>Les catalogues OPDS et les sources de light novels arriveront dans une prochaine version.</p>
-  </article>
+</section>
+<section class="connectors card-surface" id="connectors-section">
+  <div class="connectors-head">
+    <div>
+      <h2>Connecteurs</h2>
+      <p>Une API de recherche JSON décrite dans un fichier, sans aucun code. Colle la description de la tienne ; elle reste désactivée tant que tu ne l’actives pas.</p>
+    </div>
+    <button class="button button-primary" type="button" id="connector-add-open">Ajouter un connecteur</button>
+  </div>
+  <form id="connector-form" class="connector-form" hidden>
+    <label for="connector-text">Description JSON</label>
+    <textarea id="connector-text" name="text" rows="11" spellcheck="false" required placeholder='{"id":"mon-api","name":"Mon API","search_url":"https://api.example.com/search?q={query}","results_path":"items","fields":{"title":"title","author":"authors","url":"link","cover":"image"}}'></textarea>
+    <p class="connector-hint">Adresse en https:// vers un site public, avec {query}. Chaque champ est un chemin dans la réponse JSON (<code>a.b.0</code>) ou un modèle (<code>https://site.org{key}</code>). « title » et « url » sont obligatoires ; « author », « detail », « cover » et « download » facultatifs.</p>
+    <p class="connector-error" role="alert" hidden></p>
+    <div class="connector-actions"><button class="button" type="button" data-connector-cancel>Annuler</button><button class="button button-primary" type="submit">Ajouter</button></div>
+  </form>
+  <div id="connector-list" class="connector-list"></div>
+</section>
+<section class="connectors card-surface" id="anna-section">
+  <div class="connectors-head">
+    <div>
+      <h2>Anna’s Archive <span class="status-pill muted-pill">Métadonnées</span></h2>
+      <p>Le site bloque les robots : Libris ne l’interroge jamais. Ouvre la recherche dans ton navigateur, termine la vérification toi-même, enregistre la page de résultats (⌘S, en HTML) puis importe-la ici. Libris lit seulement les fiches (titre, auteur, année, langue, format, ISBN, lien) et ne télécharge aucun fichier.</p>
+    </div>
+    <button class="toggle-switch" type="button" role="switch" aria-checked="false" aria-label="Activer Anna’s Archive dans la recherche" data-anna-toggle><i></i></button>
+  </div>
+  <div class="anna-steps">
+    <div class="anna-row"><input type="search" name="anna-query" placeholder="Titre, auteur ou ISBN" aria-label="Recherche Anna’s Archive" /><a class="button" id="anna-open" href="https://annas-archive.gd/search?q=" target="_blank" rel="noopener noreferrer">Ouvrir dans le navigateur</a></div>
+    <div class="anna-row"><input type="file" name="anna-file" accept=".html,.htm,text/html" aria-label="Page enregistrée" /></div>
+    <textarea name="anna-html" rows="4" spellcheck="false" placeholder="…ou colle ici le code HTML de la page de résultats" aria-label="HTML de la page de résultats"></textarea>
+    <div class="anna-row"><button class="button button-primary" type="button" id="anna-import">Importer les fiches</button><small id="anna-status"></small></div>
+  </div>
 </section>

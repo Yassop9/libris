@@ -1,6 +1,7 @@
 import { coverMarkup, escapeHtml, loadCatalog } from "./api.js";
 import { renderIcons } from "./icons.js";
 import { initializeLightNovels } from "./lightnovels.js";
+import { connectorSources, initializeConnectors } from "./connectors.js";
 
 const sourcesKey = "libris-sources";
 const catalogs = {
@@ -61,7 +62,7 @@ function resultCard(result, owned) {
   const cover = coverMarkup({ title: result.title, author: result.author }) + (result.cover
     ? `<img class="cover-image" src="${escapeHtml(result.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />`
     : "");
-  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="status-pill success-pill">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? `<a class="button button-primary" href="${escapeHtml(result.download)}" target="_blank" rel="noopener noreferrer"><span data-icon="arrow-down-tray" aria-hidden="true"></span> EPUB</a>` : ""}</span></div></article>`;
+  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="status-pill success-pill">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? `<a class="button button-primary" href="${escapeHtml(result.download)}" target="_blank" rel="noopener noreferrer"><span data-icon="arrow-down-tray" aria-hidden="true"></span> ${escapeHtml(result.downloadLabel || "EPUB")}</a>` : ""}</span></div></article>`;
 }
 
 export function initializeSearch() {
@@ -86,9 +87,17 @@ export function initializeSearch() {
 
   const sources = enabledSources();
   const active = Object.entries(catalogs).filter(([id]) => sources[id]);
-  tags.innerHTML = active.length
-    ? active.map(([, source]) => `<span class="source-tag"><i></i> ${escapeHtml(source.name)}</span>`).join("")
-    : `<span class="source-tag source-tag-off">Aucune source activée</span>`;
+  const renderTags = () => {
+    tags.innerHTML = active.length
+      ? active.map(([, source]) => `<span class="source-tag"><i></i> ${escapeHtml(source.name)}</span>`).join("")
+      : `<span class="source-tag source-tag-off">Aucune source activée</span>`;
+  };
+  renderTags();
+  // Enabled connectors join the built-in catalogs once their list has loaded.
+  connectorSources().then((extra) => {
+    active.push(...extra.map((source) => [source.id, source]));
+    renderTags();
+  });
 
   let searchId = 0;
   const runSearch = async (query, only) => {
@@ -155,6 +164,7 @@ export function initializeSources() {
   const root = document.querySelector("#page-content");
   const summary = root.querySelector("#source-summary-count");
   if (!summary) return;
+  initializeConnectors(root);
   const sources = enabledSources();
   const render = () => {
     const count = Object.values(sources).filter(Boolean).length;
