@@ -94,9 +94,8 @@ export async function initializeDevicePage() {
   } catch (error) {
     overview.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
   }
-  await mountRetrieve();
-  await renderPlugins();
-  await renderRakuyomi();
+  // Independent sections: a slow reader listing must not hold back the plugins.
+  await Promise.all([mountRetrieve(), renderPlugins().then(renderRakuyomi)]);
 }
 
 const shorten = (text = "", max = 90) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -114,6 +113,7 @@ async function renderPlugins() {
   if (!installedBox || !availableBox || !backupsBox) return;
   const empty = (text) => `<div class="empty-state"><p>${escapeHtml(text)}</p></div>`;
   let catalog, installed, backups;
+  installedBox.innerHTML = empty("Lecture des extensions…");
   try {
     [catalog, installed, backups] = await Promise.all([
       apiGet("/api/device/plugins/catalog"),
