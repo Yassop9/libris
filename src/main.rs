@@ -1,6 +1,7 @@
 mod api;
 mod backup;
 mod config;
+mod connectors;
 mod device;
 mod epub;
 mod journal;

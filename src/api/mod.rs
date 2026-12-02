@@ -1,3 +1,4 @@
+mod connectors;
 mod data;
 mod device;
 mod duplicates;
@@ -82,7 +83,8 @@ pub fn handle(mut request: Request) {
         .or_else(|| duplicates::route(&method, &path, &mut request))
         .or_else(|| lightnovels::route(&method, &path, &mut request))
         .or_else(|| reader::route(&method, &path, &mut request))
-        .or_else(|| shelves::route(&method, &path, &mut request));
+        .or_else(|| shelves::route(&method, &path, &mut request))
+        .or_else(|| connectors::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,

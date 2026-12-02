@@ -709,3 +709,22 @@ summary.section-heading > div { flex: 1; min-width: 0; }
   .volume-row .volume-row-sources { display: none; }
   .volume-row > .library-row-state { flex-basis: 90px; }
 }
+
+/* === Connectors === */
+.connectors { display: grid; gap: 14px; margin-top: 16px; padding: 18px; }
+.connectors-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.connectors-head h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 14px; }
+.connectors-head p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.connector-list { display: grid; gap: 8px; }
+.connector-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.connector-info { display: grid; flex: 1; min-width: 0; gap: 2px; font-size: 13px; }
+.connector-info small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.connector-form, .anna-steps { display: grid; gap: 8px; }
+.connector-form label { font-size: 12px; font-weight: 650; }
+.connector-form textarea, .anna-steps textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: inherit; font: 12px/1.5 ui-monospace, monospace; resize: vertical; }
+.connector-hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.connector-error { margin: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border)); border-radius: 8px; color: var(--red); font-size: 12px; }
+.connector-actions, .anna-row { display: flex; align-items: center; gap: 8px; }
+.connector-actions { justify-content: flex-end; }
+.anna-row input[type="search"] { flex: 1; min-width: 0; }
+.anna-row small { color: var(--muted); }
