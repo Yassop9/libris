@@ -5,6 +5,7 @@ mod library;
 mod lightnovels;
 mod migration;
 mod plugins;
+mod reader;
 mod stats;
 mod suwayomi;
 mod tachimanga;
@@ -63,6 +64,10 @@ pub fn handle(mut request: Request) {
         library::cover_response(request);
         return;
     }
+    if request.method() == &Method::Get && reader::is_binary(&path) {
+        reader::binary_response(request);
+        return;
+    }
     let method = request.method().clone();
     let result = library::route(&method, &path, &mut request)
         .or_else(|| device::route(&method, &path, &mut request))
@@ -74,7 +79,8 @@ pub fn handle(mut request: Request) {
         .or_else(|| plugins::route(&method, &path, &mut request))
         .or_else(|| suwayomi::route(&method, &path, &mut request))
         .or_else(|| duplicates::route(&method, &path, &mut request))
-        .or_else(|| lightnovels::route(&method, &path, &mut request));
+        .or_else(|| lightnovels::route(&method, &path, &mut request))
+        .or_else(|| reader::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,

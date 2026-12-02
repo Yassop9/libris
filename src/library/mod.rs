@@ -10,6 +10,7 @@ pub mod md5;
 pub mod metadata;
 pub mod migrate;
 pub mod overrides;
+pub mod reader;
 pub mod roots;
 pub mod scanner;
 

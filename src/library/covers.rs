@@ -529,7 +529,7 @@ fn comic_cover_candidates(archive: &ZipArchive<File>) -> Vec<(String, String)> {
     images
 }
 
-fn is_visible_archive_image(name: &str) -> bool {
+pub(super) fn is_visible_archive_image(name: &str) -> bool {
     !name
         .split('/')
         .any(|part| part.starts_with('.') || part == "__MACOSX")
@@ -539,7 +539,7 @@ fn is_image(media_type: &str, path: &str) -> bool {
     media_type.starts_with("image/") || image_mime(path).is_some()
 }
 
-fn image_mime(path: &str) -> Option<String> {
+pub(super) fn image_mime(path: &str) -> Option<String> {
     let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
         "jpg" | "jpeg" => Some("image/jpeg".to_owned()),
