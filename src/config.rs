@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 pub struct AppConfig {
     pub library_roots: Vec<LibraryRoot>,
     pub vivlio_path: Option<PathBuf>,
+    pub suwayomi_url: Option<String>,
+    pub suwayomi_downloads: Option<PathBuf>,
 }
 
 impl AppConfig {
@@ -80,6 +82,8 @@ impl Default for AppConfig {
         Self {
             library_roots: local.into_iter().collect(),
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         }
     }
 }
@@ -108,6 +112,8 @@ mod tests {
                 kind: RootKind::External,
             }],
             vivlio_path: Some(PathBuf::from("/Volumes/Vivlio")),
+            suwayomi_url: None,
+            suwayomi_downloads: Some(PathBuf::from("/tmp/dl")),
         };
 
         save_to(&path, &config).unwrap();
@@ -115,7 +121,16 @@ mod tests {
         assert_eq!(restored.library_roots.len(), 1);
         assert_eq!(restored.library_roots[0].name, "Livres");
         assert_eq!(restored.vivlio_path, config.vivlio_path);
+        assert_eq!(restored.suwayomi_downloads, config.suwayomi_downloads);
 
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn old_config_without_suwayomi_fields_still_loads() {
+        let old = r#"{"library_roots":[],"vivlio_path":"/Volumes/Vivlio"}"#;
+        let config: AppConfig = serde_json::from_str(old).unwrap();
+        assert!(config.suwayomi_url.is_none() && config.suwayomi_downloads.is_none());
+        assert!(config.vivlio_path.is_some());
     }
 }

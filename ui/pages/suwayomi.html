@@ -2,7 +2,7 @@
   <div>
     <p class="eyebrow">LECTURE DE MANGAS</p>
     <h1>Suwayomi</h1>
-    <p class="page-intro">État de ton serveur Suwayomi local et des chapitres qu’il a téléchargés.</p>
+    <p class="page-intro">Serveur Suwayomi local et chapitres téléchargés à importer dans ta bibliothèque.</p>
   </div>
   <a class="button button-primary" href="http://127.0.0.1:4567" target="_blank" rel="noopener noreferrer" data-suwayomi-open hidden>
     Ouvrir Suwayomi <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span>
@@ -15,9 +15,10 @@
       <h2>Suwayomi Server</h2>
       <span class="status-pill muted-pill" id="suwayomi-state" aria-live="polite">Vérification…</span>
     </div>
-    <p>Libris vérifie seulement si le serveur répond. Lance Suwayomi depuis son application pour le démarrer.</p>
+    <p id="suwayomi-note">Libris interroge le serveur local.</p>
     <div class="service-meta">
-      <span>Adresse locale <strong>127.0.0.1:4567</strong></span>
+      <span>Adresse locale <strong id="suwayomi-url">127.0.0.1:4567</strong></span>
+      <button class="button button-primary" type="button" data-suwayomi-start hidden>Démarrer</button>
       <button class="button button-subtle" type="button" data-suwayomi-check>
         <span data-icon="arrow-path" aria-hidden="true"></span> Vérifier
       </button>
@@ -26,11 +27,18 @@
 </section>
 <section class="content-section">
   <div class="section-heading">
-    <div>
-      <h2>Derniers chapitres téléchargés</h2>
-      <p>Les CBZ trouvés dans un dossier « Suwayomi » de ta bibliothèque.</p>
-    </div>
-    <a class="button button-subtle" href="#settings" data-page="settings">Gérer les dossiers</a>
+    <div><h2>Dossier de téléchargements</h2><p>Là où Suwayomi enregistre les chapitres.</p></div>
+    <button class="button" type="button" data-suwayomi-folder>Choisir…</button>
   </div>
-  <div id="suwayomi-imports"><div class="empty-state">Lecture du catalogue…</div></div>
+  <p class="suwayomi-path" id="suwayomi-path">Aucun dossier choisi.</p>
+</section>
+<section class="content-section">
+  <div class="section-heading">
+    <div><h2>Chapitres téléchargés</h2><p>Les chapitres sont copiés : les originaux ne sont jamais modifiés.</p></div>
+    <div class="suwayomi-import-bar">
+      <select id="suwayomi-root" aria-label="Dossier de la bibliothèque"></select>
+      <button class="button button-primary" type="button" data-suwayomi-import disabled>Importer dans la bibliothèque</button>
+    </div>
+  </div>
+  <div id="suwayomi-chapters"><div class="empty-state">Lecture des téléchargements…</div></div>
 </section>

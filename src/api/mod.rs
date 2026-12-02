@@ -1,9 +1,11 @@
 mod data;
 mod device;
 mod library;
+mod plugins;
 mod stats;
-mod transfer;
+mod suwayomi;
 mod tachimanga;
+mod transfer;
 
 use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, StatusCode};
@@ -64,7 +66,9 @@ pub fn handle(mut request: Request) {
         .or_else(|| stats::route(&method, &path, &mut request))
         .or_else(|| data::route(&method, &path, &mut request))
         .or_else(|| transfer::route(&method, &path, &mut request))
-        .or_else(|| tachimanga::route(&method, &path, &mut request));
+        .or_else(|| tachimanga::route(&method, &path, &mut request))
+        .or_else(|| plugins::route(&method, &path, &mut request))
+        .or_else(|| suwayomi::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,

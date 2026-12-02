@@ -1,6 +1,5 @@
 use crate::config::AppConfig;
-use crate::device::detect::{discover as discover_vivlio, is_vivlio_root, status as device_status};
-use crate::device::plugins::list_plugins;
+use crate::device::detect::{is_vivlio_root, status as device_status};
 use crate::platform;
 use serde_json::json;
 use tiny_http::{Method, Request};
@@ -12,7 +11,6 @@ pub(super) fn route(
 ) -> Option<super::ApiResult> {
     Some(match (method, path) {
         (Method::Get, "/api/device") => device(),
-        (Method::Get, "/api/device/plugins") => device_plugins(),
         (Method::Post, "/api/device/select") => select_device(),
         _ => return None,
     })
@@ -21,16 +19,6 @@ pub(super) fn route(
 fn device() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     Ok(json!(device_status(config.vivlio_path.as_deref())))
-}
-
-fn device_plugins() -> Result<serde_json::Value, String> {
-    let config = AppConfig::load().map_err(|error| error.to_string())?;
-    let Some(path) = discover_vivlio(config.vivlio_path.as_deref()) else {
-        return Ok(json!({"connected":false,"plugins":[]}));
-    };
-    let plugins =
-        list_plugins(&path.join("applications/koreader")).map_err(|error| error.to_string())?;
-    Ok(json!({"connected":true,"plugins":plugins}))
 }
 
 fn select_device() -> Result<serde_json::Value, String> {
