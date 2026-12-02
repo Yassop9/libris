@@ -50,20 +50,88 @@ export async function initializeLibrary() {
       return `<button type="button" class="library-book-card" data-open-library-book="${escapeHtml(item.id)}" aria-label="Afficher tous les exemplaires de ${escapeHtml(item.title)}"><span class="library-book-cover">${cover(item)}<span class="library-cover-badges">${sourceBadges(item)}</span></span><span class="library-book-info"><strong title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</strong><small>${escapeHtml(subtitle || (item.content_kind === "manga" ? "Manga" : "Livre"))}</small><span class="book-state">${escapeHtml(progressLabel(item.progress))} · ${item.copies.length} exemplaire${item.copies.length > 1 ? "s" : ""}</span>${percent ? `<span class="book-progress" role="progressbar" aria-label="Progression de lecture" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></span>` : ""}</span></button>`;
     };
     const row = (item) => `<button type="button" class="library-work-row" data-open-library-book="${escapeHtml(item.id)}"><span class="library-row-cover">${cover(item)}</span><span class="library-row-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml([item.author, item.series, item.formats.join(" · ")].filter(Boolean).join(" · "))}</small></span><span class="library-row-state">${item.copies.length} exemplaire${item.copies.length > 1 ? "s" : ""}</span></button>`;
-    const copyRow = (copy) => `<article class="library-copy-row"><span class="library-copy-source"><span class="status-dot ${copy.source_kind === "vivlio" ? "online" : "muted"}"></span>${escapeHtml(copy.source_name)}</span><span class="library-copy-path"><strong>${escapeHtml(String(copy.relative_path).split(/[\\/]/).at(-1) || "Livre")}</strong><small>${escapeHtml(copy.relative_path)}</small></span><span class="library-copy-format">${escapeHtml(copy.relative_path.split(".").at(-1)?.toUpperCase() || "")}</span><span class="file-size">${formatSize(copy.size_bytes)}</span><span class="library-row-state">${copy.progress ? escapeHtml(progressLabel(copy.progress)) : "—"}</span></article>`;
+    const percentOf = (progress) => progress?.state === "reading" && Number.isFinite(progress.percent)
+      ? Math.max(0, Math.min(100, Math.round(progress.percent * 100))) : progress?.state === "finished" ? 100 : 0;
+    const progressBar = (percent) => percent
+      ? `<span class="book-progress" role="progressbar" aria-label="Progression de lecture" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></span>` : "";
+    const coverExtensions = new Set(["epub", "cbz", "zip", "pdf"]);
+    const extensionOf = (path) => String(path).split(".").at(-1)?.toLowerCase() || "";
+    const coverUrl = (copy) => coverExtensions.has(extensionOf(copy.relative_path))
+      ? `/api/library/cover?source_id=${encodeURIComponent(copy.source_id)}&path=${encodeURIComponent(copy.relative_path)}` : null;
+
+    // One volume per number (or per identical file when unnumbered), whatever the sources holding it.
+    const volumesOf = (item) => {
+      const byContent = new Map();
+      for (const copy of item.copies) {
+        const key = copy.volume_number != null ? `n:${copy.volume_number}` : `c:${copy.content_id}`;
+        const volume = byContent.get(key) || { copies: [], number: copy.volume_number };
+        volume.copies.push(copy);
+        byContent.set(key, volume);
+      }
+      return [...byContent.values()].map((volume) => {
+        const file = String(volume.copies[0].relative_path).split(/[\\/]/).at(-1) || "Livre";
+        const stem = file.replace(/\.[^.]+$/, "");
+        const chapter = /chap/i.test(stem);
+        const label = volume.number != null ? `${chapter ? "Chapitre" : "Tome"} ${volume.number.toLocaleString("fr-FR")}` : stem;
+        const rest = stem.replace(/^.*?(?:\bT|Tome|Vol\.?|Volume|Chapitre|Ch\.?)\s*0*\d+(?:[.,]\d+)?\s*(?:[-–:]\s*)?/i, "");
+        const progress = volume.copies.map((copy) => copy.progress).find((value) => value && value.state !== "unknown")
+          || volume.copies.find((copy) => copy.progress)?.progress;
+        const local = volume.copies.find((copy) => copy.source_kind !== "vivlio" && coverUrl(copy));
+        return {
+          label,
+          subtitle: volume.number != null && rest !== stem ? rest : "",
+          file,
+          copies: volume.copies,
+          progress,
+          size: volume.copies[0].size_bytes,
+          format: extensionOf(file).toUpperCase(),
+          cover_url: coverUrl(local || volume.copies[0]),
+        };
+      });
+    };
+    const volumeSources = (volume) => [...new Set(volume.copies.map((copy) => copy.source_name))]
+      .map((name) => `<span class="library-copy-badge">${escapeHtml(name)}</span>`).join("");
+    const volumeCard = (volume, item) => `<article class="library-book-card volume-card" title="${escapeHtml(volume.copies.map((copy) => `${copy.source_name} : ${copy.relative_path}`).join("\n"))}"><span class="library-book-cover">${cover({ title: `${item.title} ${volume.label}`, cover_url: volume.cover_url })}<span class="library-cover-badges">${volumeSources(volume)}</span></span><span class="library-book-info"><strong>${escapeHtml(volume.label)}</strong><small>${escapeHtml(volume.subtitle || `${volume.format} · ${formatSize(volume.size)}`)}</small><span class="book-state">${volume.progress ? escapeHtml(progressLabel(volume.progress)) : "Pas sur la liseuse"}</span>${progressBar(percentOf(volume.progress))}</span></article>`;
+    const volumeRow = (volume, item) => `<article class="library-work-row volume-row"><span class="library-row-cover">${cover({ title: `${item.title} ${volume.label}`, cover_url: volume.cover_url })}</span><span class="library-row-info"><strong>${escapeHtml(volume.label)}${volume.subtitle ? ` · ${escapeHtml(volume.subtitle)}` : ""}</strong><small>${escapeHtml(volume.file)}</small></span><span class="volume-row-sources">${volumeSources(volume)}</span><span class="library-row-state">${escapeHtml(volume.format)} · ${formatSize(volume.size)}</span><span class="library-row-state volume-row-progress">${volume.progress ? escapeHtml(progressLabel(volume.progress)) : "—"}${progressBar(percentOf(volume.progress))}</span></article>`;
+    const seriesHeader = (item, volumes) => {
+      const counts = { reading: 0, finished: 0, unread: 0 };
+      volumes.forEach((volume) => { if (volume.progress?.state in counts) counts[volume.progress.state] += 1; });
+      const stats = [
+        `${volumes.length} ${volumes.length > 1 ? "volumes" : "volume"}`,
+        counts.finished && `${counts.finished} terminé${counts.finished > 1 ? "s" : ""}`,
+        counts.reading && `${counts.reading} en cours`,
+        counts.unread && `${counts.unread} à lire`,
+        formatSize(item.size_bytes),
+      ].filter(Boolean);
+      const percent = percentOf(item.progress);
+      return `<section class="series-hero card-surface"><span class="series-hero-cover">${cover(item)}</span><div class="series-hero-info"><button class="library-book-back" type="button" data-library-back>← Tous les livres</button><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml([item.author, item.content_kind === "manga" ? "Manga" : item.content_kind === "light_novel" ? "Light novel" : "Livre", item.formats.join(" · ")].filter(Boolean).join(" · "))}</p><div class="series-hero-stats">${stats.map((stat) => `<span>${escapeHtml(stat)}</span>`).join("")}</div>${item.progress ? `<div class="series-hero-progress"><span>${escapeHtml(progressLabel(item.progress))}</span>${progressBar(percent)}</div>` : ""}</div></section>`;
+    };
 
     const render = () => {
       const filtered = filteredItems();
-      const selected = activeBook && filtered.find((item) => item.id === activeBook);
-      count.textContent = selected
-        ? `${selected.copies.length.toLocaleString("fr-FR")} exemplaire${selected.copies.length > 1 ? "s" : ""}`
-        : `${filtered.length.toLocaleString("fr-FR")} livre${filtered.length > 1 ? "s" : ""}`;
+      // The open series ignores the list filters: the search box filters its volumes instead.
+      const selected = activeBook && items.find((item) => item.id === activeBook);
+      root.querySelector(".library-page")?.classList.toggle("is-series", Boolean(selected));
+      search.placeholder = selected ? "Rechercher un tome ou un chapitre…" : "Rechercher un titre, une série ou un auteur…";
       if (selected) {
-        detail.innerHTML = `<div class="library-work-heading"><button class="library-book-back" type="button" data-library-back>← Tous les livres</button><div><h2>${escapeHtml(selected.title)}</h2><small>${escapeHtml([selected.author, selected.series].filter(Boolean).join(" · "))}</small></div></div>`;
-        list.className = "library-copy-list";
-        list.innerHTML = selected.copies.map(copyRow).join("");
+        const query = search.value.trim().toLocaleLowerCase("fr");
+        const allVolumes = volumesOf(selected);
+        const volumes = allVolumes.filter((volume) => `${volume.label} ${volume.subtitle} ${volume.file}`.toLocaleLowerCase("fr").includes(query));
+        count.textContent = `${volumes.length.toLocaleString("fr-FR")} volume${volumes.length > 1 ? "s" : ""}`;
+        detail.innerHTML = seriesHeader(selected, allVolumes);
+        if (!volumes.length) {
+          list.className = "library-results";
+          list.innerHTML = `<div class="empty-state"><strong>Aucun volume trouvé</strong><p>Essaie une autre recherche.</p></div>`;
+        } else if (view === "list") {
+          list.className = "library-results library-results-list";
+          list.innerHTML = volumes.map((volume) => volumeRow(volume, selected)).join("");
+        } else {
+          list.className = `library-results library-results-grid${view === "shelf" ? " library-results-shelf" : ""}`;
+          list.innerHTML = volumes.map((volume) => volumeCard(volume, selected)).join("");
+        }
         return;
       }
+      count.textContent = `${filtered.length.toLocaleString("fr-FR")} livre${filtered.length > 1 ? "s" : ""}`;
       activeBook = null;
       detail.innerHTML = "";
       if (!filtered.length) {
@@ -107,6 +175,7 @@ export async function initializeLibrary() {
       if (book) activeBook = book.dataset.openLibraryBook;
       else if (event.target.closest("[data-library-back]")) activeBook = null;
       else return;
+      search.value = "";
       render();
       window.scrollTo({ top: 0 });
     });

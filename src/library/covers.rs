@@ -92,6 +92,40 @@ mod tests {
     }
 
     #[test]
+    fn extracted_cover_is_reused_until_the_book_changes() {
+        let temp = TempDir::new();
+        let root = temp.0.join("library");
+        let cache = temp.0.join("cache");
+        fs::create_dir_all(&root).unwrap();
+        let book = root.join("book.cbz");
+        write_archive(&book, &[("page.jpg", b"first cover")]);
+        let first = extract(&root, Path::new("book.cbz"), &cache)
+            .unwrap()
+            .unwrap();
+
+        // Same size and date, unreadable content: only the index can answer.
+        let modified = fs::metadata(&book).unwrap().modified().unwrap();
+        let size = fs::metadata(&book).unwrap().len() as usize;
+        fs::write(&book, vec![0_u8; size]).unwrap();
+        File::options()
+            .write(true)
+            .open(&book)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let reused = extract(&root, Path::new("book.cbz"), &cache)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reused, first);
+
+        write_archive(&book, &[("page.png", b"second cover, longer")]);
+        let changed = extract(&root, Path::new("book.cbz"), &cache)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fs::read(changed.path).unwrap(), b"second cover, longer");
+    }
+
+    #[test]
     fn malformed_archive_has_no_cover() {
         let temp = TempDir::new();
         let root = temp.0.join("library");
@@ -198,19 +232,92 @@ pub fn extract(
     if let Some(cover) = adjacent_cover(&book_path, cache)? {
         return Ok(Some(cover));
     }
-
-    if extension == "pdf" {
-        return pdf_cover(&book_path, cache);
-    }
-    if !matches!(extension.as_str(), "epub" | "cbz" | "zip") {
+    if !matches!(extension.as_str(), "pdf" | "epub" | "cbz" | "zip") {
         return Ok(None);
     }
 
-    let Some((bytes, mime_type)) = archive_cover(&book_path, &extension)? else {
-        return Ok(None);
+    // Extraction hashes the whole book (often 100 MB): remember its result per file version.
+    let index = index_path(&book_path, cache)?;
+    if let Some(cached) = read_index(&index, cache) {
+        return Ok(cached);
+    }
+    // Named after the file version, not its full hash: hashing would read the whole book.
+    let key = index
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    let cover = if extension == "pdf" {
+        pdf_cover(&book_path, cache, &key)?
+    } else {
+        match archive_cover(&book_path, &extension)? {
+            Some((bytes, mime_type)) => Some(store_cover(cache, &key, &mime_type, &bytes)?),
+            None => None,
+        }
     };
-    let content_id = full_hash(&book_path)?;
-    store_cover(cache, &content_id, &mime_type, &bytes).map(Some)
+    write_index(&index, cover.as_ref());
+    Ok(cover)
+}
+
+/// Index entry named after the book's path, size and modification time, so any change
+/// to the book (or a different book at that path) misses the index.
+fn index_path(book: &Path, cache: &Path) -> io::Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let metadata = fs::metadata(book)?;
+    let modified = metadata
+        .modified()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let mut hasher = Sha256::new();
+    hasher.update(book.to_string_lossy().as_bytes());
+    hasher.update(metadata.len().to_le_bytes());
+    hasher.update(modified.to_le_bytes());
+    let digest = hasher.finalize();
+    let name: String = digest[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok(cache.join("index").join(name))
+}
+
+/// `Some(None)` is a remembered "no cover"; `None` means the index has no usable entry.
+fn read_index(index: &Path, cache: &Path) -> Option<Option<CachedCover>> {
+    let contents = fs::read_to_string(index).ok()?;
+    let (file, mime_type) = contents.split_once('\n')?;
+    if file.is_empty() {
+        return Some(None);
+    }
+    // Only a bare file name inside the cache is trusted.
+    if file.contains(['/', '\\']) || file.starts_with('.') {
+        return None;
+    }
+    let path = cache.join(file);
+    path.is_file().then(|| {
+        Some(CachedCover {
+            path,
+            mime_type: mime_type.trim().to_owned(),
+        })
+    })
+}
+
+fn write_index(index: &Path, cover: Option<&CachedCover>) {
+    let line = match cover {
+        Some(cover) => match cover.path.file_name().and_then(|name| name.to_str()) {
+            Some(name) => format!("{name}\n{}", cover.mime_type),
+            None => return,
+        },
+        None => "\n".to_owned(),
+    };
+    // The index is only an accelerator: failing to write it must not fail the request.
+    if let Some(parent) = index.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let nonce = NEXT_CACHE_ID.fetch_add(1, Ordering::Relaxed);
+    let temporary = index.with_extension(format!("{}-{nonce}.tmp", std::process::id()));
+    if fs::write(&temporary, line).is_ok() && fs::rename(&temporary, index).is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
 }
 
 fn adjacent_cover(book: &Path, cache: &Path) -> Result<Option<CachedCover>, CoverError> {
@@ -584,8 +691,11 @@ fn store_cover(
 }
 
 #[cfg(target_os = "macos")]
-fn pdf_cover(path: &Path, cache: &Path) -> Result<Option<CachedCover>, CoverError> {
-    let content_id = full_hash(path)?;
+fn pdf_cover(
+    path: &Path,
+    cache: &Path,
+    content_id: &str,
+) -> Result<Option<CachedCover>, CoverError> {
     let target = cache.join(format!("{content_id}.png"));
     if target.is_file() {
         return Ok(Some(CachedCover {
@@ -610,10 +720,10 @@ fn pdf_cover(path: &Path, cache: &Path) -> Result<Option<CachedCover>, CoverErro
     if bytes.len() as u64 > MAX_COVER_BYTES {
         return Ok(None);
     }
-    store_cover(cache, &content_id, "image/png", &bytes).map(Some)
+    store_cover(cache, content_id, "image/png", &bytes).map(Some)
 }
 
 #[cfg(not(target_os = "macos"))]
-fn pdf_cover(_: &Path, _: &Path) -> Result<Option<CachedCover>, CoverError> {
+fn pdf_cover(_: &Path, _: &Path, _: &str) -> Result<Option<CachedCover>, CoverError> {
     Ok(None)
 }

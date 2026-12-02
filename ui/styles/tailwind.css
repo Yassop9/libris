@@ -487,3 +487,42 @@ a.recent-row:hover, a.timeline-item:hover, a.search-result:hover { background: v
 .help-faq details p { margin: 0; padding: 0 16px 14px; color: var(--muted); font-size: 13px; }
 .help-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 14px; }
 .service-meta { align-items: center; }
+
+/* ---- Series view ---- */
+.library-page.is-series .toolbar-actions,
+.library-page.is-series .library-progress-filter,
+.library-page.is-series .library-sources { display: none; }
+.series-hero { display: flex; gap: 24px; align-items: center; margin-bottom: 22px; padding: 22px; }
+.series-hero-cover { position: relative; flex: 0 0 auto; width: 120px; aspect-ratio: 2/3; overflow: hidden; border-radius: 10px; box-shadow: 0 12px 30px rgb(0 0 0 / 35%); }
+.series-hero-cover .cover-placeholder b { font-size: 14px; }
+.series-hero-info { display: grid; gap: 8px; min-width: 0; justify-items: start; }
+.series-hero-info h2 { margin: 4px 0 0; font-size: 26px; letter-spacing: -.02em; line-height: 1.15; }
+.series-hero-info p { margin: 0; color: var(--muted); font-size: 13px; }
+.series-hero-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.series-hero-stats span { padding: 4px 9px; border: 1px solid var(--border); border-radius: 99px; color: var(--muted); font-size: 12px; }
+.series-hero-progress { display: grid; gap: 5px; width: min(320px, 100%); color: var(--muted); font-size: 12px; }
+.library-book-back { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--muted); font-size: 12px; }
+.library-book-back:hover { color: var(--text); border-color: var(--accent); }
+.volume-card { cursor: default; }
+.volume-card .library-copy-badge { font-size: 10px; }
+.volume-row { cursor: default; }
+.volume-row-sources { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.volume-row .library-copy-badge { position: static; }
+.volume-row-progress { display: grid; gap: 4px; min-width: 100px; }
+.library-row-cover { position: relative; }
+
+/* Shelf: covers only, denser, title under each spine. */
+.library-results-shelf { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 18px 14px; }
+.library-results-shelf .library-book-card { border: 0; border-radius: 8px; background: none; }
+.library-results-shelf .library-book-cover { border-radius: 8px; box-shadow: 0 8px 20px rgb(0 0 0 / 30%); transition: transform .15s; }
+.library-results-shelf .library-book-card:hover { background: none; }
+.library-results-shelf .library-book-card:hover .library-book-cover { transform: translateY(-3px); }
+.library-results-shelf .library-book-info { padding: 7px 2px 0; }
+.library-results-shelf .library-book-info small,
+.library-results-shelf .library-book-info .book-state,
+.library-results-shelf .library-cover-badges { display: none; }
+.library-results-shelf .library-book-info strong { font-size: 12px; }
+@media (max-width: 700px) { .series-hero { flex-direction: column; align-items: flex-start; } }
+.volume-row .library-row-info { flex: 1; min-width: 0; }
+.volume-row-sources { flex: 0 0 130px; }
+.volume-row > .library-row-state { flex: 0 0 120px; text-align: right; }
