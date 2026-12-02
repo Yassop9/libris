@@ -1,8 +1,20 @@
 use crate::config::AppConfig;
 use crate::device::detect::discover as discover_vivlio;
 use serde_json::json;
+use tiny_http::{Method, Request};
 
-pub(super) fn statistics() -> Result<serde_json::Value, String> {
+pub(super) fn route(
+    method: &Method,
+    path: &str,
+    _request: &mut Request,
+) -> Option<super::ApiResult> {
+    Some(match (method, path) {
+        (Method::Get, "/api/stats") => statistics(),
+        _ => return None,
+    })
+}
+
+fn statistics() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let Some(path) = discover_vivlio(config.vivlio_path.as_deref()) else {
         return Ok(

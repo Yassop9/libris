@@ -7,6 +7,25 @@ use crate::library::scanner::scan_directory;
 use crate::platform;
 use serde::Deserialize;
 use serde_json::json;
+use tiny_http::Method;
+
+pub(super) fn route(
+    method: &Method,
+    path: &str,
+    request: &mut Request,
+) -> Option<super::ApiResult> {
+    Some(match (method, path) {
+        (Method::Get, "/api/library/roots") => list_roots(),
+        (Method::Get, "/api/library/catalog") => catalog(),
+        (Method::Get, "/api/library") => scan_roots(),
+        (Method::Post, "/api/library/roots") => super::read_body(request).and_then(add_root),
+        (Method::Post, "/api/library/roots/select") => select_root(),
+        (Method::Delete, "/api/library/roots") => {
+            super::read_body(request).and_then(remove_selected_root)
+        }
+        _ => return None,
+    })
+}
 use std::path::{Path, PathBuf};
 use tiny_http::{Header, Request, Response, StatusCode};
 
@@ -20,12 +39,12 @@ struct RemoveRootRequest {
     id: String,
 }
 
-pub(super) fn list_roots() -> Result<serde_json::Value, String> {
+fn list_roots() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     Ok(json!({"roots": config.library_roots}))
 }
 
-pub(super) fn scan_roots() -> Result<serde_json::Value, String> {
+fn scan_roots() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let mut roots: Vec<_> = config
         .library_roots
@@ -55,7 +74,7 @@ pub(super) fn scan_roots() -> Result<serde_json::Value, String> {
     Ok(json!({"roots":roots}))
 }
 
-pub(super) fn catalog() -> Result<serde_json::Value, String> {
+fn catalog() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let vivlio = discover_vivlio(config.vivlio_path.as_deref());
     Ok(json!(locked_catalog(&config, vivlio.as_deref())))
@@ -257,7 +276,8 @@ pub(super) fn respond_cover(request: Request, status: StatusCode, mime_type: &st
     let _ = request.respond(response);
 }
 
-pub(super) fn add_root(body: String) -> Result<serde_json::Value, String> {
+fn add_root(body: String) -> Result<serde_json::Value, String> {
+    let _config = super::config_lock();
     let input: RootRequest = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut config = AppConfig::load().map_err(|error| error.to_string())?;
     let protected = config
@@ -276,7 +296,8 @@ pub(super) fn add_root(body: String) -> Result<serde_json::Value, String> {
     Ok(json!({"roots":config.library_roots}))
 }
 
-pub(super) fn select_root() -> Result<serde_json::Value, String> {
+fn select_root() -> Result<serde_json::Value, String> {
+    let _config = super::config_lock();
     let Some(path) = platform::choose_folder().map_err(|error| error.to_string())? else {
         return Ok(json!({"cancelled":true}));
     };
@@ -284,7 +305,8 @@ pub(super) fn select_root() -> Result<serde_json::Value, String> {
     add_root(body)
 }
 
-pub(super) fn remove_selected_root(body: String) -> Result<serde_json::Value, String> {
+fn remove_selected_root(body: String) -> Result<serde_json::Value, String> {
+    let _config = super::config_lock();
     let input: RemoveRootRequest =
         serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut config = AppConfig::load().map_err(|error| error.to_string())?;

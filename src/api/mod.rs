@@ -5,6 +5,36 @@ mod stats;
 use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, StatusCode};
 
+type ApiResult = Result<serde_json::Value, String>;
+
+/// Requests run on their own threads: config changes (load, edit, save) must not interleave.
+fn config_lock() -> std::sync::MutexGuard<'static, ()> {
+    static CONFIG: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    CONFIG
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Folder holding the app's own data (config, journal, notes, backups, caches).
+fn data_dir() -> Result<std::path::PathBuf, String> {
+    let config = crate::config::config_path().map_err(|error| error.to_string())?;
+    config
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .ok_or_else(|| "Dossier de configuration introuvable.".into())
+}
+
+/// Returns the decoded value of `name` in the request's query string.
+fn query_param(url: &str, name: &str) -> Option<String> {
+    let query = url.split_once('?')?.1;
+    query.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        (key == name)
+            .then(|| library::decode_query_component(value).ok())
+            .flatten()
+    })
+}
+
 pub fn handle(mut request: Request) {
     if !local_host(&request) || !same_origin(&request) {
         respond(
@@ -15,43 +45,27 @@ pub fn handle(mut request: Request) {
         return;
     }
 
-    let path = request.url().split('?').next().unwrap_or_default();
+    let path = request
+        .url()
+        .split('?')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
     if request.method() == &Method::Get && path == "/api/library/cover" {
         library::cover_response(request);
         return;
     }
-    // Requests run on their own threads: config changes (load, edit, save) must not interleave.
-    static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _write_guard = (request.method() != &Method::Get).then(|| {
-        WRITES
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    });
-    let result = match (request.method(), path) {
-        (&Method::Get, "/api/library/roots") => library::list_roots(),
-        (&Method::Get, "/api/library/catalog") => library::catalog(),
-        (&Method::Get, "/api/library") => library::scan_roots(),
-        (&Method::Get, "/api/device") => device::device(),
-        (&Method::Get, "/api/device/plugins") => device::device_plugins(),
-        (&Method::Get, "/api/stats") => stats::statistics(),
-        (&Method::Post, "/api/library/roots") => {
-            let body = read_body(&mut request);
-            body.and_then(library::add_root)
-        }
-        (&Method::Post, "/api/library/roots/select") => library::select_root(),
-        (&Method::Post, "/api/device/select") => device::select_device(),
-        (&Method::Delete, "/api/library/roots") => {
-            let body = read_body(&mut request);
-            body.and_then(library::remove_selected_root)
-        }
-        _ => {
-            respond(
-                request,
-                StatusCode(404),
-                json!({"error":"Route introuvable."}),
-            );
-            return;
-        }
+    let method = request.method().clone();
+    let result = library::route(&method, &path, &mut request)
+        .or_else(|| device::route(&method, &path, &mut request))
+        .or_else(|| stats::route(&method, &path, &mut request));
+    let Some(result) = result else {
+        respond(
+            request,
+            StatusCode(404),
+            json!({"error":"Route introuvable."}),
+        );
+        return;
     };
 
     match result {
