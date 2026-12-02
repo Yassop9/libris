@@ -58,7 +58,7 @@ export async function connectorSources() {
 function connectorRow(c) {
   const on = isEnabled(c.id);
   return `<article class="connector-row" data-connector="${escapeHtml(c.id)}">
-    <div class="connector-info"><strong>${escapeHtml(c.name)}</strong>${c.builtin ? ` <span class="status-pill muted-pill">Exemple</span>` : ""}
+    <div class="connector-info"><strong>${escapeHtml(c.name)}</strong>${c.builtin ? ` <span class="badge badge-muted">Exemple</span>` : ""}
       <small>${escapeHtml(c.description || new URL(c.search_url.replace("{query}", "x")).hostname)}</small></div>
     <button class="toggle-switch${on ? " on" : ""}" type="button" role="switch" aria-checked="${on}" aria-label="Activer ${escapeHtml(c.name)}" data-connector-toggle><i></i></button>
     ${c.builtin ? "" : `<button class="button button-danger" type="button" data-connector-delete>Supprimer</button>`}

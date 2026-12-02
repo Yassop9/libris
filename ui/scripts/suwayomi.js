@@ -20,7 +20,7 @@ export async function initializeSuwayomi() {
     importButton.textContent = count ? `Importer ${plural(count, "chapitre", "chapitres")}` : "Importer dans la bibliothèque";
   };
 
-  const chapterRow = (chapter) => `<div><label class="suwayomi-check"><input type="checkbox" data-chapter="${escapeHtml(chapter.id)}"${chapter.new ? " checked" : ""} /><span><strong>${escapeHtml(chapter.name)}</strong><small>${escapeHtml(chapter.source)}</small></span></label>${chapter.new ? `<span class="status-pill success-pill">nouveau</span>` : `<span class="status-pill muted-pill">déjà présent</span>`}</div>`;
+  const chapterRow = (chapter) => `<div><label class="suwayomi-check"><input type="checkbox" data-chapter="${escapeHtml(chapter.id)}"${chapter.new ? " checked" : ""} /><span><strong>${escapeHtml(chapter.name)}</strong><small>${escapeHtml(chapter.source)}</small></span></label>${chapter.new ? `<span class="badge badge-success">nouveau</span>` : `<span class="badge badge-muted">déjà présent</span>`}</div>`;
 
   const loadChapters = async () => {
     box.innerHTML = empty("Lecture des téléchargements…");
@@ -50,12 +50,12 @@ export async function initializeSuwayomi() {
 
   const refresh = async () => {
     pill.textContent = "Vérification…";
-    pill.className = "status-pill muted-pill";
+    pill.className = "badge badge-muted";
     try {
       const status = await apiGet("/api/suwayomi");
       const running = status.running;
       pill.textContent = running ? "Connecté" : "Arrêté";
-      pill.className = `status-pill ${running ? "success-pill" : "muted-pill"}`;
+      pill.className = `badge ${running ? "badge-success" : "badge-muted"}`;
       $("#suwayomi-url").textContent = status.url.replace("http://", "");
       $("#suwayomi-note").textContent = running
         ? `Version ${status.version}, ${plural(status.library_size, "manga suivi", "mangas suivis")}.`

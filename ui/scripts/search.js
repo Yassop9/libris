@@ -62,7 +62,7 @@ function resultCard(result, owned) {
   const cover = coverMarkup({ title: result.title, author: result.author }) + (result.cover
     ? `<img class="cover-image" src="${escapeHtml(result.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />`
     : "");
-  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="status-pill success-pill">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? `<a class="button button-primary" href="${escapeHtml(result.download)}" target="_blank" rel="noopener noreferrer"><span data-icon="arrow-down-tray" aria-hidden="true"></span> ${escapeHtml(result.downloadLabel || "EPUB")}</a>` : ""}</span></div></article>`;
+  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="badge badge-success">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? `<a class="button button-primary" href="${escapeHtml(result.download)}" target="_blank" rel="noopener noreferrer"><span data-icon="arrow-down-tray" aria-hidden="true"></span> ${escapeHtml(result.downloadLabel || "EPUB")}</a>` : ""}</span></div></article>`;
 }
 
 export function initializeSearch() {
@@ -152,7 +152,7 @@ export function initializeSearch() {
       const { items = [] } = await loadCatalog();
       const novels = items.filter((item) => item.content_kind === "light_novel" && normalize(`${item.title} ${item.series} ${item.author}`).includes(query));
       novelResults.innerHTML = novels.length
-        ? `<div class="search-results">${novels.map((item) => `<a class="search-result" href="#library" data-page="library" data-library-focus="${escapeHtml(item.id)}"><span class="search-result-cover">${coverMarkup(item)}</span><div class="search-result-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || "")}</small><span class="search-result-meta"><span class="status-pill success-pill">${item.copies.length} fichier${item.copies.length > 1 ? "s" : ""}</span></span></div></a>`).join("")}</div>`
+        ? `<div class="search-results">${novels.map((item) => `<a class="search-result" href="#library" data-page="library" data-library-focus="${escapeHtml(item.id)}"><span class="search-result-cover">${coverMarkup(item)}</span><div class="search-result-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || "")}</small><span class="search-result-meta"><span class="badge badge-success">${item.copies.length} fichier${item.copies.length > 1 ? "s" : ""}</span></span></div></a>`).join("")}</div>`
         : `<div class="empty-state"><strong>Aucun light novel trouvé</strong><p>Aucun fichier correspondant dans tes dossiers.</p></div>`;
     } catch (error) {
       novelResults.innerHTML = `<div class="empty-state"><strong>Recherche impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
@@ -173,9 +173,9 @@ export function initializeSources() {
       const on = sources[toggle.dataset.sourceToggle];
       toggle.classList.toggle("on", on);
       toggle.setAttribute("aria-checked", String(on));
-      const pill = toggle.closest(".source-card").querySelector(".status-pill");
+      const pill = toggle.closest(".source-card").querySelector(".badge");
       pill.textContent = on ? "Activée" : "Désactivée";
-      pill.className = `status-pill ${on ? "success-pill" : "muted-pill"}`;
+      pill.className = `badge ${on ? "badge-success" : "badge-muted"}`;
     });
   };
   root.querySelectorAll("[data-source-toggle]").forEach((toggle) => toggle.addEventListener("click", () => {
