@@ -2,9 +2,6 @@
 //!
 //! Activer ou désactiver un plugin est un réglage de KOReader : rien ici n'écrit
 //! `settings.reader.lua`.
-// Not wired into api.rs yet (separate task); remove once it is.
-#![allow(dead_code)]
-
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;

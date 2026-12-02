@@ -547,3 +547,19 @@ a.recent-row:hover, a.timeline-item:hover, a.search-result:hover { background: v
 .toast button { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* === Plugins & Suwayomi === */
+.plugin-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
+.plugin-row > span:first-child { flex: 1; min-width: 0; }
+.plugin-sub { margin-top: 22px; }
+.plugin-sub h3 { margin: 0; font-size: 13px; }
+.plugin-backups { margin-top: 18px; }
+.plugin-backups summary { margin-bottom: 10px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.suwayomi-path { margin: 0; color: var(--muted); font-size: 13px; word-break: break-all; }
+.suwayomi-import-bar { display: flex; align-items: center; gap: 8px; }
+.suwayomi-import-bar select { min-height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
+.suwayomi-series { margin-bottom: 10px; }
+.suwayomi-series > summary { display: flex; align-items: baseline; gap: 10px; padding: 8px 2px; cursor: pointer; }
+.suwayomi-series > summary small { color: var(--muted); font-size: 12px; }
+.suwayomi-check { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
+.suwayomi-check > span { display: grid; min-width: 0; }

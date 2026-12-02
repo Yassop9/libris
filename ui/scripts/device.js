@@ -1,4 +1,5 @@
-import { apiGet, escapeHtml, formatSize } from "./api.js";
+import { apiGet, apiPost, escapeHtml, formatSize } from "./api.js";
+import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
 export async function refreshDeviceSummary() {
   const label = document.querySelector("#vivlio-status-label");
@@ -54,6 +55,83 @@ export async function initializeDevicePage() {
     }
   };
 
-  refresh?.addEventListener("click", render);
+  refresh?.addEventListener("click", () => { render(); renderPlugins(); });
   await render();
+  await renderPlugins();
+}
+
+const shorten = (text = "", max = 90) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const pluginKey = (name) => name.replace(/\.koplugin$/, "");
+
+function pluginRow({ title, version, description, enabled, actions = "" }) {
+  const badge = enabled == null ? "" : `<span class="status-pill ${enabled ? "success-pill" : "muted-pill"}">${enabled ? "Activée" : "Désactivée"}</span>`;
+  return `<div class="plugin-row"><span><strong>${escapeHtml(title)}${version ? ` <small>v${escapeHtml(version)}</small>` : ""}</strong><small>${escapeHtml(shorten(description))}</small></span><div class="plugin-actions">${badge}${actions}</div></div>`;
+}
+
+async function renderPlugins() {
+  const installedBox = document.querySelector("#device-plugins");
+  const availableBox = document.querySelector("#device-plugins-available");
+  const backupsBox = document.querySelector("#device-plugins-backups");
+  if (!installedBox || !availableBox || !backupsBox) return;
+  const empty = (text) => `<div class="empty-state"><p>${escapeHtml(text)}</p></div>`;
+  let catalog, installed, backups;
+  try {
+    [catalog, installed, backups] = await Promise.all([
+      apiGet("/api/device/plugins/catalog"),
+      apiGet("/api/device/plugins"),
+      apiGet("/api/device/plugins/backups"),
+    ]);
+  } catch (error) {
+    installedBox.innerHTML = empty(error.message);
+    availableBox.innerHTML = "";
+    backupsBox.innerHTML = "";
+    return;
+  }
+  if (!catalog.connected) {
+    const note = empty("Branche la Vivlio pour gérer ses extensions.");
+    installedBox.innerHTML = note;
+    availableBox.innerHTML = "";
+    backupsBox.innerHTML = empty("Aucune sauvegarde disponible.");
+    return;
+  }
+  const known = new Map(catalog.plugins.map((plugin) => [pluginKey(plugin.name), plugin]));
+  installedBox.innerHTML = installed.plugins.length
+    ? installed.plugins.map((plugin) => {
+        const match = known.get(plugin.name);
+        const actions = match
+          ? `<button class="button" type="button" data-plugin-update="${escapeHtml(match.name)}">Mettre à jour</button><button class="button button-danger" type="button" data-plugin-remove="${escapeHtml(match.name)}">Désinstaller</button>`
+          : "";
+        return pluginRow({ title: plugin.name, version: plugin.version, description: plugin.description || match?.description, enabled: plugin.enabled, actions });
+      }).join("")
+    : empty("Aucune extension installée. Ajoute-en une ci-dessous.");
+  const missing = catalog.plugins.filter((plugin) => !plugin.installed);
+  availableBox.innerHTML = missing.length
+    ? missing.map((plugin) => pluginRow({ title: pluginKey(plugin.name), description: plugin.description, actions: `<button class="button button-primary" type="button" data-plugin-install="${escapeHtml(plugin.name)}">Installer</button>` })).join("")
+    : empty("Toutes les extensions connues sont installées.");
+  backupsBox.innerHTML = backups.backups.length
+    ? backups.backups.map((backup) => pluginRow({ title: pluginKey(backup.plugin), version: backup.version, description: backup.created, actions: `<button class="button" type="button" data-plugin-restore="${escapeHtml(backup.id)}">Restaurer</button>` })).join("")
+    : empty("Aucune sauvegarde pour l’instant.");
+
+  const act = (selector, run) => document.querySelectorAll(selector).forEach((button) => button.addEventListener("click", () => run(button)));
+  const call = async (button, busy, path, body, done) => {
+    try {
+      const result = await withBusy(button, busy, () => apiPost(path, body));
+      toast(done(result));
+      await renderPlugins();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  };
+  const install = (button, label) => call(button, "Téléchargement…", "/api/device/plugins/install", { name: button.dataset.pluginInstall || button.dataset.pluginUpdate }, (r) => r.message || label);
+  act("[data-plugin-install]", (button) => install(button, "Extension installée."));
+  act("[data-plugin-update]", async (button) => {
+    if (await confirmAction({ title: "Mettre à jour l’extension ?", message: "L’ancienne version est sauvegardée avant le remplacement.", confirmLabel: "Mettre à jour" })) install(button, "Extension mise à jour.");
+  });
+  act("[data-plugin-remove]", async (button) => {
+    const name = button.dataset.pluginRemove;
+    if (await confirmAction({ title: `Désinstaller ${pluginKey(name)} ?`, message: "L’extension est retirée de la liseuse et sauvegardée : tu pourras la restaurer.", confirmLabel: "Désinstaller", danger: true })) call(button, "Suppression…", "/api/device/plugins/uninstall", { name }, () => "Extension désinstallée (sauvegarde créée).");
+  });
+  act("[data-plugin-restore]", async (button) => {
+    if (await confirmAction({ title: "Restaurer cette sauvegarde ?", message: "Une version déjà installée sera remplacée (et sauvegardée).", confirmLabel: "Restaurer", danger: true })) call(button, "Restauration…", "/api/device/plugins/restore", { id: button.dataset.pluginRestore }, (r) => r.message || "Sauvegarde restaurée.");
+  });
 }

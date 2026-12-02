@@ -1,6 +1,4 @@
 //! Suwayomi integration: local server status/start, GraphQL listing, import of downloaded chapters.
-//! Not wired into the app yet, hence the dead_code allowance.
-#![allow(dead_code, unused_imports)]
 
 mod gql;
 mod import;
@@ -14,11 +12,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub use gql::{ApiChapter, Manga, ServerStatus};
-pub use import::{
-    import_chapters, new_chapters, ChapterKey, ImportEntry, ImportReport, ImportStatus,
-};
-pub use naming::{chapter_file_name, normalize_number, sanitize};
+pub use gql::ServerStatus;
+pub use import::{import_chapters, new_chapters, ChapterKey, ImportStatus};
 pub use scan::{scan_downloads, DiskChapter};
 
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:4567";
@@ -81,15 +76,6 @@ fn graphql(base_url: &str, query: &str) -> Result<String, String> {
 
 pub fn status(base_url: &str) -> Result<ServerStatus, String> {
     gql::parse_status(&graphql(base_url, gql::STATUS_QUERY)?)
-}
-
-pub fn mangas(base_url: &str) -> Result<Vec<Manga>, String> {
-    gql::parse_mangas(&graphql(base_url, gql::MANGAS_QUERY)?)
-}
-
-/// Chapters Suwayomi reports as downloaded (metadata only; files come from `scan_downloads`).
-pub fn downloaded_chapters(base_url: &str) -> Result<Vec<ApiChapter>, String> {
-    gql::parse_downloaded(&graphql(base_url, gql::DOWNLOADED_QUERY)?)
 }
 
 /// Newest `~/Applications/Suwayomi-Server*` folder, like the old manager.

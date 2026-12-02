@@ -990,6 +990,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(first), root(second)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1014,6 +1016,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1037,6 +1041,8 @@ mod tests {
                 root(temp.0.join("source-two")),
             ],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1064,6 +1070,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1102,6 +1110,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1137,6 +1147,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1173,6 +1185,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1212,6 +1226,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1231,6 +1247,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1250,6 +1268,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(root_path.clone())],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);
@@ -1290,6 +1310,8 @@ mod tests {
                 kind: RootKind::Local,
             }],
             vivlio_path: Some(vivlio.clone()),
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, Some(&vivlio));
@@ -1329,6 +1351,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![root(left_root), root(right_root)],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
         let catalog = build(&config, None);
 
@@ -1348,6 +1372,8 @@ mod tests {
         let config = AppConfig {
             library_roots: vec![missing],
             vivlio_path: None,
+            suwayomi_url: None,
+            suwayomi_downloads: None,
         };
 
         let catalog = build(&config, None);

@@ -32,17 +32,6 @@ pub struct ImportReport {
     pub entries: Vec<ImportEntry>,
 }
 
-impl ImportReport {
-    /// Chapters now present in the library (imported or already identical).
-    pub fn keys(&self) -> Vec<ChapterKey> {
-        self.entries
-            .iter()
-            .filter(|e| e.status != ImportStatus::Failed)
-            .filter_map(|e| e.key.clone())
-            .collect()
-    }
-}
-
 /// A chapter identified by series + normalized number, comparable across file names.
 #[derive(Debug, Clone, Serialize)]
 pub struct ChapterKey {

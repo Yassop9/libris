@@ -1,6 +1,8 @@
 mod device;
 mod library;
+mod plugins;
 mod stats;
+mod suwayomi;
 
 use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, StatusCode};
@@ -58,6 +60,8 @@ pub fn handle(mut request: Request) {
     let method = request.method().clone();
     let result = library::route(&method, &path, &mut request)
         .or_else(|| device::route(&method, &path, &mut request))
+        .or_else(|| plugins::route(&method, &path, &mut request))
+        .or_else(|| suwayomi::route(&method, &path, &mut request))
         .or_else(|| stats::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(

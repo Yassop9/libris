@@ -1,13 +1,16 @@
 //! GraphQL queries and response parsing.
 //! Schema modelled on Suwayomi-Server v2.x (`/api/graphql`): `aboutServer`, `mangas(condition:)`,
-//! `chapters(condition:)`, as used by the old manager. Fixture-tested only, never against a live server.
+//! `chapters(condition:)`, as used by the old manager. The manga/chapter listings are only
+//! exercised by tests (not used by the app yet), hence `cfg(test)`. Fixture-tested only, never against a live server.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const STATUS_QUERY: &str =
     "{ aboutServer { version } mangas(condition:{inLibrary:true}){ totalCount } }";
+#[cfg(test)]
 pub const MANGAS_QUERY: &str = "{ mangas(condition:{inLibrary:true}){ nodes { id title downloadCount unreadCount source { displayName } } } }";
+#[cfg(test)]
 pub const DOWNLOADED_QUERY: &str = "{ chapters(condition:{isDownloaded:true}){ nodes { id name chapterNumber manga { id title source { displayName } } } } }";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -16,6 +19,7 @@ pub struct ServerStatus {
     pub library_size: u64,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Manga {
     pub id: i64,
@@ -25,6 +29,7 @@ pub struct Manga {
     pub unread: u64,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ApiChapter {
     pub id: i64,
@@ -54,6 +59,7 @@ fn data(body: &str) -> Result<Value, String> {
     env.data.ok_or_else(|| "Réponse Suwayomi vide.".to_string())
 }
 
+#[cfg(test)]
 fn nodes<'a>(data: &'a Value, key: &str) -> Vec<&'a Value> {
     data[key]["nodes"]
         .as_array()
@@ -73,6 +79,7 @@ pub fn parse_status(body: &str) -> Result<ServerStatus, String> {
     })
 }
 
+#[cfg(test)]
 pub fn parse_mangas(body: &str) -> Result<Vec<Manga>, String> {
     let d = data(body)?;
     Ok(nodes(&d, "mangas")
@@ -87,6 +94,7 @@ pub fn parse_mangas(body: &str) -> Result<Vec<Manga>, String> {
         .collect())
 }
 
+#[cfg(test)]
 pub fn parse_downloaded(body: &str) -> Result<Vec<ApiChapter>, String> {
     let d = data(body)?;
     Ok(nodes(&d, "chapters")
