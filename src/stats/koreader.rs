@@ -1,4 +1,4 @@
-use rusqlite::{backup::Backup, Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize)]
 pub struct StatsSnapshot {
+    /// Longest time counted for one page view, as KOReader's own statistics do.
+    pub max_page_seconds: u64,
     pub total_seconds: u64,
     pub total_pages: usize,
     pub books: Vec<BookStats>,
@@ -28,7 +30,11 @@ pub struct DayStats {
     pub pages: usize,
 }
 
+/// KOReader's default for the statistics plugin's `max_sec` setting.
+const DEFAULT_MAX_PAGE_SECONDS: u64 = 120;
+
 pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnapshot> {
+    let max_page_seconds = max_page_seconds(source);
     let snapshot_path = make_snapshot(source, cache)?;
     let connection = Connection::open_with_flags(&snapshot_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
 
@@ -60,19 +66,21 @@ pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnaps
     let mut total_seconds = 0u64;
     {
         let mut query = connection.prepare(
-            "SELECT id_book, page, start_time, duration FROM page_stat_data ORDER BY start_time",
+            // Days follow the Mac's local time zone (DST included), not UTC.
+            "SELECT id_book, page, date(start_time, 'unixepoch', 'localtime'), duration
+             FROM page_stat_data ORDER BY start_time",
         )?;
         let rows = query.query_map([], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
+                row.get::<_, String>(2)?,
                 row.get::<_, i64>(3)?,
             ))
         })?;
         for row in rows {
-            let (book_id, page, timestamp, duration) = row?;
-            let seconds = duration.max(0) as u64;
+            let (book_id, page, day, duration) = row?;
+            let seconds = (duration.max(0) as u64).min(max_page_seconds);
             total_seconds = total_seconds.saturating_add(seconds);
             if let Some(book) = books.get_mut(&book_id) {
                 book.seconds = book.seconds.saturating_add(seconds);
@@ -80,7 +88,6 @@ pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnaps
                     book.pages += 1;
                 }
             }
-            let day = unix_date(timestamp);
             let entry = days.entry(day).or_default();
             entry.0 = entry.0.saturating_add(seconds);
             if page > 0 {
@@ -108,6 +115,7 @@ pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnaps
     });
 
     Ok(StatsSnapshot {
+        max_page_seconds,
         total_seconds,
         total_pages,
         books: book_stats,
@@ -115,47 +123,49 @@ pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnaps
     })
 }
 
+/// Copies the database and its WAL journal, so recent reading is included and the
+/// reader's files are never opened by SQLite.
 fn make_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<PathBuf> {
+    let io = |error: std::io::Error| rusqlite::Error::ToSqlConversionFailure(Box::new(error));
     if let Some(parent) = cache.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        fs::create_dir_all(parent).map_err(io)?;
     }
-    let source_uri = format!("file:{}?immutable=1", sqlite_uri_path(source));
-    let source_connection = Connection::open_with_flags(
-        source_uri,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
-    )?;
-    let mut destination = Connection::open(cache)?;
-    Backup::new(&source_connection, &mut destination)?.run_to_completion(
-        128,
-        std::time::Duration::from_millis(10),
-        None,
-    )?;
-    destination.close().map_err(|(_, error)| error)?;
+    for suffix in ["", "-wal", "-shm"] {
+        match fs::remove_file(with_suffix(cache, suffix)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(io(error)),
+            _ => {}
+        }
+    }
+    fs::copy(source, cache).map_err(io)?;
+    let wal = with_suffix(source, "-wal");
+    if wal.is_file() {
+        fs::copy(&wal, with_suffix(cache, "-wal")).map_err(io)?;
+    }
+    let connection = Connection::open(cache)?;
+    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
     Ok(cache.to_path_buf())
 }
 
-fn sqlite_uri_path(path: &Path) -> String {
-    path.to_string_lossy()
-        .replace('%', "%25")
-        .replace('?', "%3f")
-        .replace('#', "%23")
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
 }
 
-fn unix_date(timestamp: i64) -> String {
-    let days = timestamp.div_euclid(86_400);
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let day_of_era = z - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let mut year = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_prime = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
-    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
-    year += i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
+/// Reads `max_sec` from KOReader's `settings.reader.lua`, next to the `settings` folder.
+fn max_page_seconds(database: &Path) -> u64 {
+    database
+        .parent()
+        .and_then(Path::parent)
+        .and_then(|root| fs::read_to_string(root.join("settings.reader.lua")).ok())
+        .and_then(|settings| {
+            let after = settings.split("[\"max_sec\"]").nth(1)?;
+            let value = after.trim_start().strip_prefix('=')?.trim_start();
+            let digits: String = value.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().ok()
+        })
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(DEFAULT_MAX_PAGE_SECONDS)
 }
 
 #[cfg(test)]
@@ -205,6 +215,73 @@ mod tests {
         assert_eq!(stats.days[0].pages, 2);
         assert!(cache.is_file());
         assert_eq!(fs::read(&source).unwrap(), original);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    const SCHEMA: &str = "CREATE TABLE book (id INTEGER PRIMARY KEY, title TEXT, authors TEXT, series TEXT, md5 TEXT);
+         CREATE TABLE page_stat_data (id_book INTEGER, page INTEGER, start_time INTEGER, duration INTEGER, total_pages INTEGER);
+         INSERT INTO book VALUES (1, 'Livre', 'Auteur', '', '');";
+
+    #[test]
+    fn snapshot_includes_reading_still_in_the_wal_journal() {
+        let dir = temp_dir();
+        let source = dir.join("statistics.sqlite3");
+        let connection = Connection::open(&source).unwrap();
+        connection
+            .execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;")
+            .unwrap();
+        connection.execute_batch(SCHEMA).unwrap();
+        connection
+            .execute(
+                "INSERT INTO page_stat_data VALUES (1, 1, 1800000000, 30, 10)",
+                [],
+            )
+            .unwrap();
+        assert!(dir.join("statistics.sqlite3-wal").is_file());
+        let original = fs::read(&source).unwrap();
+
+        let stats = read_snapshot(&source, &dir.join("cache/copy.sqlite3")).unwrap();
+
+        assert_eq!(stats.total_seconds, 30);
+        assert_eq!(fs::read(&source).unwrap(), original);
+        drop(connection);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn days_split_at_local_midnight_and_long_pages_are_capped() {
+        let dir = temp_dir();
+        fs::create_dir_all(dir.join("settings")).unwrap();
+        fs::write(
+            dir.join("settings.reader.lua"),
+            "return {\n    [\"statistics\"] = {\n        [\"max_sec\"] = 60,\n    },\n}\n",
+        )
+        .unwrap();
+        let source = dir.join("settings/statistics.sqlite3");
+        let connection = Connection::open(&source).unwrap();
+        connection.execute_batch(SCHEMA).unwrap();
+        let midnight: i64 = connection
+            .query_row(
+                "SELECT CAST(strftime('%s', date('now', 'localtime'), 'utc') AS INTEGER)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO page_stat_data VALUES (1, 1, ?1, 900, 10), (1, 2, ?2, 20, 10)",
+                [midnight - 1800, midnight + 1800],
+            )
+            .unwrap();
+        drop(connection);
+
+        let stats = read_snapshot(&source, &dir.join("cache/copy.sqlite3")).unwrap();
+
+        assert_eq!(stats.max_page_seconds, 60);
+        assert_eq!(stats.total_seconds, 80);
+        assert_eq!(stats.days.len(), 2);
+        assert_eq!(stats.days[0].seconds, 20);
+        assert_eq!(stats.days[1].seconds, 60);
         fs::remove_dir_all(dir).unwrap();
     }
 
