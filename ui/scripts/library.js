@@ -1,6 +1,8 @@
 import { coverMarkup, escapeHtml, formatSize, loadCatalog, progressLabel } from "./api.js";
 import { renderIcons } from "./icons.js";
 import { onRouteParam, routeParam, setRouteParam } from "./navigation.js";
+import { mountSeriesNotes } from "./series-notes.js";
+import { mountSeriesTransfer } from "./series-transfer.js";
 
 export async function initializeLibrary() {
   const root = document.querySelector("#page-content");
@@ -104,7 +106,7 @@ export async function initializeLibrary() {
         formatSize(item.size_bytes),
       ].filter(Boolean);
       const percent = percentOf(item.progress);
-      return `<section class="series-hero card-surface"><span class="series-hero-cover">${cover(item)}</span><div class="series-hero-info"><button class="library-book-back" type="button" data-library-back>← Tous les livres</button><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml([item.author, item.content_kind === "manga" ? "Manga" : item.content_kind === "light_novel" ? "Light novel" : "Livre", item.formats.join(" · ")].filter(Boolean).join(" · "))}</p><div class="series-hero-stats">${stats.map((stat) => `<span>${escapeHtml(stat)}</span>`).join("")}</div>${item.progress ? `<div class="series-hero-progress"><span>${escapeHtml(progressLabel(item.progress))}</span>${progressBar(percent)}</div>` : ""}</div></section>`;
+      return `<section class="series-hero card-surface"><span class="series-hero-cover">${cover(item)}</span><div class="series-hero-info"><button class="library-book-back" type="button" data-library-back>← Tous les livres</button><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml([item.author, item.content_kind === "manga" ? "Manga" : item.content_kind === "light_novel" ? "Light novel" : "Livre", item.formats.join(" · ")].filter(Boolean).join(" · "))}</p><div class="series-hero-stats">${stats.map((stat) => `<span>${escapeHtml(stat)}</span>`).join("")}</div>${item.progress ? `<div class="series-hero-progress"><span>${escapeHtml(progressLabel(item.progress))}</span>${progressBar(percent)}</div>` : ""}<div class="series-hero-actions" data-series-actions></div></div></section><section class="series-notes" data-series-notes></section>`;
     };
 
     const render = () => {
@@ -120,7 +122,13 @@ export async function initializeLibrary() {
         const allVolumes = volumesOf(selected);
         const volumes = allVolumes.filter((volume) => `${volume.label} ${volume.subtitle} ${volume.file}`.toLocaleLowerCase("fr").includes(query));
         count.textContent = `${volumes.length.toLocaleString("fr-FR")} volume${volumes.length > 1 ? "s" : ""}`;
-        detail.innerHTML = seriesHeader(selected, allVolumes);
+        // Rebuild the header only when the series changes, so typing in the search keeps its panels.
+        if (detail.dataset.series !== selected.id) {
+          detail.dataset.series = selected.id;
+          detail.innerHTML = seriesHeader(selected, allVolumes);
+          mountSeriesTransfer(detail.querySelector("[data-series-actions]"), selected, allVolumes);
+          mountSeriesNotes(detail.querySelector("[data-series-notes]"), selected);
+        }
         if (!volumes.length) {
           list.className = "library-results";
           list.innerHTML = `<div class="empty-state"><strong>Aucun volume trouvé</strong><p>Essaie une autre recherche.</p></div>`;
@@ -136,6 +144,7 @@ export async function initializeLibrary() {
       count.textContent = `${filtered.length.toLocaleString("fr-FR")} livre${filtered.length > 1 ? "s" : ""}`;
       activeBook = null;
       detail.innerHTML = "";
+      delete detail.dataset.series;
       if (!filtered.length) {
         list.innerHTML = `<div class="empty-state"><strong>Aucun livre trouvé</strong><p>Essaie avec un autre filtre ou une autre recherche.</p></div>`;
         list.className = "library-results";
