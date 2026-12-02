@@ -574,6 +574,7 @@ fn aggregate_progress(copies: &[BookCopy]) -> Option<ReadingProgress> {
             state: ProgressState::Unknown,
             percent: None,
             last_read_unix,
+            partial_md5: None,
         });
     }
 
@@ -599,6 +600,7 @@ fn aggregate_progress(copies: &[BookCopy]) -> Option<ReadingProgress> {
         state,
         percent: Some(percent),
         last_read_unix,
+        partial_md5: None,
     })
 }
 
@@ -1375,6 +1377,7 @@ mod tests {
             state,
             percent,
             last_read_unix: last,
+            partial_md5: None,
         };
         let copies = [
             copy(

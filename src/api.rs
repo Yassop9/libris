@@ -112,14 +112,21 @@ fn scan_roots() -> Result<serde_json::Value, String> {
 }
 
 fn catalog() -> Result<serde_json::Value, String> {
+    let config = AppConfig::load().map_err(|error| error.to_string())?;
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
+    Ok(json!(locked_catalog(&config, vivlio.as_deref())))
+}
+
+fn locked_catalog(
+    config: &AppConfig,
+    vivlio: Option<&std::path::Path>,
+) -> crate::library::catalog::LibraryCatalog {
     // One build at a time: parallel builds would repeat the same hashing and race on the cache file.
     static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = BUILD
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let config = AppConfig::load().map_err(|error| error.to_string())?;
-    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
-    Ok(json!(build_catalog(&config, vivlio.as_deref())))
+    build_catalog(config, vivlio)
 }
 
 fn cover_response(request: Request) {
@@ -339,9 +346,49 @@ fn statistics() -> Result<serde_json::Value, String> {
         .parent()
         .ok_or("Dossier de configuration introuvable.")?
         .join("cache/koreader-statistics.sqlite3");
-    let snapshot = crate::stats::koreader::read_snapshot(&source, &cache)
+    let mut snapshot = crate::stats::koreader::read_snapshot(&source, &cache)
         .map_err(|error| format!("Lecture des statistiques impossible : {error}"))?;
+    link_stats_to_works(
+        &mut snapshot,
+        &locked_catalog(&config, Some(&path)),
+        &path.join("applications/koreader"),
+    );
     Ok(json!({"available":true,"stats":snapshot}))
+}
+
+/// KOReader identifies books by the fingerprint stored in their `.sdr` sidecar; the sidecar
+/// gives the book's path on the reader, matched to a library copy by path, then file name.
+fn link_stats_to_works(
+    snapshot: &mut crate::stats::summary::StatsSnapshot,
+    catalog: &crate::library::catalog::LibraryCatalog,
+    koreader_root: &std::path::Path,
+) {
+    use std::collections::HashMap;
+    let fingerprints = crate::device::progress::sidecar_fingerprints(koreader_root);
+    let mut by_path = HashMap::new();
+    let mut by_name = HashMap::new();
+    for item in &catalog.items {
+        for copy in &item.copies {
+            by_path.insert(copy.relative_path.clone(), item.id.as_str());
+            if let Some(name) = copy.relative_path.file_name() {
+                by_name.insert(name.to_string_lossy().to_lowercase(), item.id.as_str());
+            }
+        }
+    }
+    for book in &mut snapshot.books {
+        let Some(path) = fingerprints.get(&book.md5) else {
+            continue;
+        };
+        let by_file_name = || {
+            let name = path.file_name()?.to_string_lossy().to_lowercase();
+            by_name.get(&name).copied()
+        };
+        book.work_id = by_path
+            .get(path)
+            .copied()
+            .or_else(by_file_name)
+            .map(str::to_owned);
+    }
 }
 
 fn add_root(body: String) -> Result<serde_json::Value, String> {

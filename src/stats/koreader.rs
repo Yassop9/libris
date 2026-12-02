@@ -13,7 +13,8 @@ pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnaps
 
     let books = connection
         .prepare(
-            "SELECT id, COALESCE(title, ''), COALESCE(authors, ''), COALESCE(series, '') FROM book",
+            "SELECT id, COALESCE(title, ''), COALESCE(authors, ''), COALESCE(series, ''),
+                    LOWER(COALESCE(md5, '')) FROM book",
         )?
         .query_map([], |row| {
             Ok(Book {
@@ -21,6 +22,7 @@ pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnaps
                 title: row.get(1)?,
                 authors: row.get(2)?,
                 series: row.get(3)?,
+                md5: row.get(4)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

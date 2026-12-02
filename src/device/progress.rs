@@ -39,7 +39,7 @@ mod tests {
         fs::write(
             folder.join(format!("metadata.{extension}.lua")),
             format!(
-                "    [\"percent_finished\"] = {percent},\n    [\"summary\"] = {{\n        [\"status\"] = \"{status}\",\n        [\"modified\"] = \"2024-06-05\",\n    }},\n"
+                "    [\"partial_md5_checksum\"] = \"0123456789ABCDEF0123456789abcdef\",\n    [\"percent_finished\"] = {percent},\n    [\"summary\"] = {{\n        [\"status\"] = \"{status}\",\n        [\"modified\"] = \"2024-06-05\",\n    }},\n"
             ),
         )
         .unwrap();
@@ -68,6 +68,42 @@ mod tests {
         assert_eq!(progress.state, ProgressState::Reading);
         assert_eq!(progress.percent, Some(0.375));
         assert!(progress.last_read_unix.is_some());
+        assert_eq!(
+            progress.partial_md5.as_deref(),
+            Some("0123456789abcdef0123456789abcdef")
+        );
+    }
+
+    #[test]
+    fn fingerprints_come_from_adjacent_and_central_sidecars() {
+        let temp = TempDir::new();
+        let koreader = temp.0.join("Vivlio/applications/koreader");
+        write_settings(&koreader, "dir");
+        write_metadata(
+            &mount_from(&koreader).join("Livres/A.sdr"),
+            "epub",
+            0.5,
+            "reading",
+        );
+        let central = koreader.join("docsettings/mnt/ext1/Livres/Mangas/S/B - T001.sdr");
+        fs::create_dir_all(&central).unwrap();
+        fs::write(
+            central.join("metadata.cbz.lua"),
+            "    [\"partial_md5_checksum\"] = \"ffffffffffffffffffffffffffffffff\",\n",
+        )
+        .unwrap();
+
+        let found = super::sidecar_fingerprints(&koreader);
+
+        assert_eq!(found.len(), 2);
+        assert_eq!(
+            found["0123456789abcdef0123456789abcdef"],
+            Path::new("Livres/A.epub")
+        );
+        assert_eq!(
+            found["ffffffffffffffffffffffffffffffff"],
+            Path::new("Livres/Mangas/S/B - T001.cbz")
+        );
     }
 
     #[test]
@@ -135,9 +171,10 @@ mod tests {
     }
 }
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs;
 use std::io;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -153,6 +190,10 @@ pub struct ReadingProgress {
     pub state: ProgressState,
     pub percent: Option<f64>,
     pub last_read_unix: Option<u64>,
+    /// KOReader's fingerprint of the file when first opened; links statistics to the book
+    /// even if the file was changed later.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partial_md5: Option<String>,
 }
 
 /// Reads KOReader's plain-text Lua metadata without evaluating or changing it.
@@ -209,7 +250,53 @@ pub fn read(koreader_root: &Path, relative_book: &Path) -> io::Result<Option<Rea
         state: ProgressState::Unread,
         percent: Some(0.0),
         last_read_unix: None,
+        partial_md5: None,
     }))
+}
+
+/// Maps KOReader fingerprints to book paths (relative to the reader's root) from every
+/// sidecar, including those left in `docsettings` after the book itself was removed.
+pub fn sidecar_fingerprints(koreader_root: &Path) -> HashMap<String, PathBuf> {
+    let mut found = HashMap::new();
+    if let Some(mount) = koreader_root.parent().and_then(Path::parent) {
+        collect_sidecars(mount, mount, &mut found);
+    }
+    let central = koreader_root.join("docsettings/mnt/ext1");
+    collect_sidecars(&central, &central, &mut found);
+    found
+}
+
+fn collect_sidecars(base: &Path, directory: &Path, found: &mut HashMap<String, PathBuf>) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_directory = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if !is_directory || name.starts_with('.') || name == "applications" {
+            continue;
+        }
+        let path = entry.path();
+        let Some(stem) = name.strip_suffix(".sdr") else {
+            collect_sidecars(base, &path, found);
+            continue;
+        };
+        for metadata in fs::read_dir(&path).into_iter().flatten().flatten() {
+            let file = metadata.file_name().to_string_lossy().into_owned();
+            let Some(extension) = file
+                .strip_prefix("metadata.")
+                .and_then(|rest| rest.strip_suffix(".lua"))
+            else {
+                continue;
+            };
+            let contents = fs::read_to_string(metadata.path()).unwrap_or_default();
+            if let Some(md5) = parse_progress(&contents).partial_md5 {
+                let relative = path.strip_prefix(base).unwrap_or(&path);
+                let book = relative.with_file_name(format!("{stem}.{extension}"));
+                found.insert(md5, book);
+            }
+        }
+    }
 }
 
 fn metadata_folder_mode(koreader_root: &Path) -> io::Result<Option<String>> {
@@ -238,6 +325,7 @@ fn parse_progress(contents: &str) -> ReadingProgress {
     let mut percent = None;
     let mut status = None;
     let mut modified = None;
+    let mut partial_md5 = None;
     let mut in_summary = false;
     for line in contents.lines().map(str::trim) {
         if line.starts_with("[\"summary\"]") && line.ends_with('{') {
@@ -248,7 +336,11 @@ fn parse_progress(contents: &str) -> ReadingProgress {
             in_summary = false;
             continue;
         }
-        if let Some(value) = lua_value(line, "percent_finished") {
+        if let Some(value) = lua_value(line, "partial_md5_checksum") {
+            partial_md5 = quoted_value(value)
+                .filter(|md5| md5.len() == 32 && md5.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                .map(str::to_ascii_lowercase);
+        } else if let Some(value) = lua_value(line, "percent_finished") {
             percent = value
                 .trim_end_matches(',')
                 .parse::<f64>()
@@ -281,6 +373,7 @@ fn parse_progress(contents: &str) -> ReadingProgress {
             percent
         },
         last_read_unix: modified,
+        partial_md5,
     }
 }
 
@@ -321,5 +414,6 @@ fn unknown_progress() -> ReadingProgress {
         state: ProgressState::Unknown,
         percent: None,
         last_read_unix: None,
+        partial_md5: None,
     }
 }

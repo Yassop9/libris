@@ -72,7 +72,9 @@ function bookRow(book) {
   // KOReader writes "N/A" when the book has no author.
   const authors = book.authors && book.authors !== "N/A" ? book.authors : "Auteur inconnu";
   const when = book.last_read_unix ? ` · ${formatRelative(book.last_read_unix)}` : "";
-  return `<div><span><strong>${escapeHtml(book.title || "Titre inconnu")}</strong><small>${escapeHtml(authors + when)}</small></span><span class="file-size">${formatDuration(book.seconds)} · ${formatNumber(book.pages)} p.</span></div>`;
+  const title = escapeHtml(book.title || "Titre inconnu");
+  const name = book.work_id ? `<a class="text-link" href="#library/${encodeURIComponent(book.work_id)}">${title}</a>` : title;
+  return `<div><span><strong>${name}</strong><small>${escapeHtml(authors + when)}</small></span><span class="file-size">${formatDuration(book.seconds)} · ${formatNumber(book.pages)} p.</span></div>`;
 }
 
 /** Fills days without reading so the chart shows real gaps. */

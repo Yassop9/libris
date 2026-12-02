@@ -24,6 +24,7 @@ pub struct PageView {
 
 pub struct Book {
     pub id: i64,
+    pub md5: String,
     pub title: String,
     pub authors: String,
     pub series: String,
@@ -55,6 +56,10 @@ pub struct BookStats {
     pub seconds: u64,
     pub pages: usize,
     pub last_read_unix: Option<i64>,
+    #[serde(skip)]
+    pub md5: String,
+    /// Library work this KOReader book belongs to, filled in by the caller.
+    pub work_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,6 +99,8 @@ pub fn summarize(
                 seconds: 0,
                 pages: 0,
                 last_read_unix: None,
+                md5: book.md5,
+                work_id: None,
             };
             (book.id, stats)
         })
@@ -233,6 +240,7 @@ mod tests {
             title: title.to_owned(),
             authors: String::new(),
             series: String::new(),
+            md5: String::new(),
         }
     }
 
