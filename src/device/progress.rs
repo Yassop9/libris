@@ -145,29 +145,41 @@ mod tests {
     }
 
     #[test]
-    fn missing_metadata_is_unread_and_hash_metadata_stays_unknown() {
+    fn hash_mode_reads_sidecars_stored_under_the_fingerprint() {
         let temp = TempDir::new();
         let koreader = temp.0.join("Vivlio/applications/koreader");
         let relative = Path::new("Livres/Book.epub");
         write_settings(&koreader, "doc");
-
-        let missing: ReadingProgress = read(&koreader, relative).unwrap().unwrap();
-        assert_eq!(missing.state, ProgressState::Unread);
+        assert_eq!(
+            read(&koreader, relative).unwrap().unwrap().state,
+            ProgressState::Unread
+        );
 
         fs::write(
             koreader.join("settings.reader.lua"),
             "return { [\"document_metadata_folder\"] = \"hash\" }",
         )
         .unwrap();
+        let missing_book = read(&koreader, relative).unwrap().unwrap();
+        assert_eq!(missing_book.state, ProgressState::Unknown);
+
+        let book = mount_from(&koreader).join(relative);
+        fs::create_dir_all(book.parent().unwrap()).unwrap();
+        fs::write(&book, b"contenu du livre").unwrap();
+        assert_eq!(
+            read(&koreader, relative).unwrap().unwrap().state,
+            ProgressState::Unread
+        );
+        let md5 = crate::library::fingerprint::koreader_partial_md5(&book).unwrap();
         write_metadata(
-            &mount_from(&koreader).join("Livres/Book.sdr"),
+            &koreader.join(format!("hashdocsettings/{}/{md5}.sdr", &md5[..2])),
             "epub",
             0.5,
-            "abandoned",
+            "reading",
         );
-        let hash_mode: ReadingProgress = read(&koreader, relative).unwrap().unwrap();
-        assert_eq!(hash_mode.state, ProgressState::Unknown);
-        assert_eq!(hash_mode.percent, None);
+        let progress = read(&koreader, relative).unwrap().unwrap();
+        assert_eq!(progress.state, ProgressState::Reading);
+        assert_eq!(progress.percent, Some(0.5));
     }
 }
 use serde::Serialize;
@@ -220,17 +232,28 @@ pub fn read(koreader_root: &Path, relative_book: &Path) -> io::Result<Option<Rea
         return Ok(None);
     };
     let mode = metadata_folder_mode(koreader_root)?;
-    if mode.as_deref() == Some("hash") {
-        return Ok(Some(unknown_progress()));
-    }
-
     let mount = koreader_root
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Racine Vivlio invalide."))?;
+    let metadata_name = format!("metadata.{extension}.lua");
+    if mode.as_deref() == Some("hash") {
+        // KOReader keeps these sidecars under the file's fingerprint, not next to the file.
+        let Ok(md5) = crate::library::fingerprint::koreader_partial_md5(&mount.join(relative_book))
+        else {
+            return Ok(Some(unknown_progress()));
+        };
+        let folder = koreader_root
+            .join("hashdocsettings")
+            .join(&md5[..2])
+            .join(format!("{md5}.sdr"));
+        return Ok(Some(
+            read_sdr(&folder, &metadata_name)?.unwrap_or_else(never_opened),
+        ));
+    }
+
     let mut adjacent = mount.join(relative_book);
     adjacent.set_extension("sdr");
-    let metadata_name = format!("metadata.{extension}.lua");
     if let Some(progress) = read_sdr(&adjacent, &metadata_name)? {
         return Ok(Some(progress));
     }
@@ -245,13 +268,17 @@ pub fn read(koreader_root: &Path, relative_book: &Path) -> io::Result<Option<Rea
         }
     }
 
-    // KOReader writes a sidecar as soon as a book is opened: none means never opened.
-    Ok(Some(ReadingProgress {
+    Ok(Some(never_opened()))
+}
+
+/// KOReader writes a sidecar as soon as a book is opened: none means never opened.
+fn never_opened() -> ReadingProgress {
+    ReadingProgress {
         state: ProgressState::Unread,
         percent: Some(0.0),
         last_read_unix: None,
         partial_md5: None,
-    }))
+    }
 }
 
 /// Maps KOReader fingerprints to book paths (relative to the reader's root) from every
