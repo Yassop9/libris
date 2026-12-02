@@ -1,6 +1,7 @@
 import { apiGet, apiPost, escapeHtml, formatSize } from "./api.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 import { renderRakuyomi } from "./rakuyomi.js";
+import { mountRetrieve } from "./device-retrieve.js";
 
 export async function refreshDeviceSummary() {
   const label = document.querySelector("#vivlio-status-label");
@@ -93,6 +94,7 @@ export async function initializeDevicePage() {
   } catch (error) {
     overview.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
   }
+  await mountRetrieve();
   await renderPlugins();
   await renderRakuyomi();
 }

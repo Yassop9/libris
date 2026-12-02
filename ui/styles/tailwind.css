@@ -744,3 +744,10 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .source-group-title small { color: var(--muted); font-size: 12px; font-weight: 400; }
 #anna-section > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 #anna-section[open] > summary { margin-bottom: 4px; }
+
+
+.retrieve-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.retrieve-bar .retrieve-note { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: 12px; }
+.retrieve-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.retrieve-bar .button-primary { margin-left: auto; }
+.retrieve-row select { min-height: 28px; margin-left: auto; padding: 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; }
