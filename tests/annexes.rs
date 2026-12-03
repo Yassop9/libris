@@ -357,7 +357,7 @@ fn tidying_a_series_moves_its_files_into_a_shelf_folder_safely() {
 
     // A file already named like a moved one is never overwritten.
     let first = items[0]["relative_path"].as_str().unwrap();
-    let file_name = first.rsplit('/').next().unwrap();
+    let file_name = first.rsplit(['/', '\\']).next().unwrap(); // native separators on Windows
     std::fs::create_dir_all(root.join("Archives/Les Gardiens du Phare")).unwrap();
     std::fs::write(
         root.join("Archives/Les Gardiens du Phare").join(file_name),
@@ -400,7 +400,7 @@ fn tidying_a_series_moves_its_files_into_a_shelf_folder_safely() {
     assert!(!root.join(moved).exists());
     assert!(root
         .join("Archives/Les Gardiens du Phare")
-        .join(moved.rsplit('/').next().unwrap())
+        .join(moved.rsplit(['/', '\\']).next().unwrap())
         .is_file());
 
     // The reader copies did not move, and the virtual shelf still holds the series.
