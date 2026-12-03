@@ -39,6 +39,7 @@ if ($LASTEXITCODE) { throw 'build:css a échoué' }
 Copy-Item $Exe "$App\libris.exe"
 Copy-Item ui "$App\ui" -Recurse
 Copy-Item LICENSE "$App\LICENSE"
+Copy-Item THIRD_PARTY_NOTICES.md "$App\THIRD_PARTY_NOTICES.md"
 $LN = "$App\lnreader"
 New-Item -ItemType Directory -Path $LN | Out-Null
 foreach ($f in 'engine.js', 'package.json', 'package-lock.json', 'LICENSE-LNREADER') { Copy-Item "tools\lnreader\$f" $LN }
