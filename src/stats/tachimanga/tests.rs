@@ -131,6 +131,37 @@ fn successive_backups_merge_by_max() {
     assert_eq!(sum.by_work[0].seconds, 145);
 }
 
+#[test]
+fn legacy_archive_merges_by_max_once_and_stays_untouched() {
+    let dir = scratch("legacy");
+    let store = dir.join("store.json");
+    let backup = read_backup(&build_tmb(&dir, "a", 100, &[(1, 20260105, 60)])).unwrap();
+    import(&store, &backup, "sum1").unwrap();
+    let legacy = dir.join("tachimanga.json");
+    fs::write(
+        &legacy,
+        r#"{"importees":{"old":{"cree":50}},
+            "oeuvres":{"7|/a":{"titre":"Alpha (ancien)","source_id":"7","url":"/a","chapitres_lus":3},
+                       "9|/z":{"titre":"Zeta","source_id":"9","url":"/z"}},
+            "jours":{"7|/a":{"2026-01-05":[40,50],"2025-02-09":[300,50]},"9|/z":{"2025-02-10":[120,50]}}}"#,
+    )
+    .unwrap();
+    let original = fs::read(&legacy).unwrap();
+    assert_eq!(import_legacy(&store, &legacy).unwrap(), 2);
+    let after_first = fs::read(&store).unwrap();
+    assert_eq!(import_legacy(&store, &legacy).unwrap(), 0);
+    assert_eq!(fs::read(&store).unwrap(), after_first);
+    assert_eq!(fs::read(&legacy).unwrap(), original);
+    let sum = summary(&store).unwrap();
+    assert_eq!(sum.total_seconds, 60 + 300 + 120);
+    // The real backup's metadata wins over the archive's.
+    assert!(sum.by_work.iter().any(|w| w.title == "Alpha Quest"));
+    assert_eq!(
+        sum.by_day.last().unwrap().titles,
+        [("Alpha Quest".to_string(), 300)]
+    );
+}
+
 fn work(id: &str, title: &str) -> Work {
     Work {
         id: id.into(),

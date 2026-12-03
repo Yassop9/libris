@@ -22,7 +22,7 @@ pub use matching::MatchKind;
 pub use matching::{match_works, Candidate, Match, UserLinks};
 #[cfg(test)]
 pub use store::WorkTotal;
-pub use store::{import, remove_link, set_link, summary, works, Summary};
+pub use store::{import, import_legacy, remove_link, set_link, summary, works, Summary};
 
 const MAX_DB_BYTES: u64 = 1 << 30;
 // Tachiyomi tracker ids shared by Tachimanga.

@@ -38,6 +38,8 @@ pub struct DayTotal {
     pub day: String,
     pub seconds: u64,
     pub works: usize,
+    /// (title, seconds) of each work read that day, most read first.
+    pub titles: Vec<(String, u64)>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -121,6 +123,86 @@ pub fn import(store_path: &Path, backup: &Backup, checksum: &str) -> Result<Impo
     Ok(report)
 }
 
+/// The old Gestionnaire Vivlio's archive (`tachimanga.json`): same work ids ("source|url"),
+/// one total per (work, day). Read only; merged with the same max rule, so importing it again
+/// changes nothing. Returns the number of days added or raised.
+pub fn import_legacy(store_path: &Path, legacy: &Path) -> Result<usize, String> {
+    #[derive(Deserialize)]
+    struct Legacy {
+        #[serde(default)]
+        importees: BTreeMap<String, LegacyBackup>,
+        #[serde(default)]
+        oeuvres: BTreeMap<String, LegacyWork>,
+        #[serde(default)]
+        jours: BTreeMap<String, BTreeMap<String, (u64, i64)>>,
+    }
+    #[derive(Deserialize)]
+    struct LegacyBackup {
+        #[serde(default)]
+        cree: i64,
+    }
+    #[derive(Deserialize)]
+    struct LegacyWork {
+        #[serde(default)]
+        titre: String,
+        #[serde(default)]
+        source_id: String,
+        #[serde(default)]
+        source: String,
+        #[serde(default)]
+        url: String,
+        #[serde(default)]
+        chapitres_lus: u32,
+        #[serde(default)]
+        secondes_total: u64,
+    }
+    let bytes =
+        fs::read(legacy).map_err(|e| format!("Lecture de l'ancien historique impossible : {e}"))?;
+    let old: Legacy = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Ancien historique Tachimanga illisible : {e}"))?;
+    let mut store = load(store_path)?;
+    let mut changed = 0;
+    let mut dirty = false;
+    for (id, work) in old.oeuvres {
+        if let std::collections::btree_map::Entry::Vacant(slot) = store.works.entry(id.clone()) {
+            dirty = true;
+            let work = Work {
+                id,
+                title: work.titre,
+                source_id: work.source_id,
+                source_name: work.source,
+                url: work.url,
+                anilist_id: None,
+                mal_id: None,
+                chapters_read: work.chapitres_lus,
+                total_seconds: work.secondes_total,
+            };
+            // from = 0: any real backup imported later replaces this metadata.
+            slot.insert(StoredWork { work, from: 0 });
+        }
+    }
+    for (id, days) in old.jours {
+        let stored = store.days.entry(id).or_default();
+        for (day, (seconds, _)) in days {
+            let current = stored.entry(day).or_insert(0);
+            if seconds > *current {
+                *current = seconds;
+                changed += 1;
+            }
+        }
+    }
+    for (checksum, backup) in old.importees {
+        if let std::collections::btree_map::Entry::Vacant(slot) = store.imported.entry(checksum) {
+            slot.insert(backup.cree);
+            dirty = true;
+        }
+    }
+    if dirty || changed > 0 {
+        save(store_path, &store)?;
+    }
+    Ok(changed)
+}
+
 pub fn set_link(
     store_path: &Path,
     work_id: &str,
@@ -159,15 +241,18 @@ pub fn works(store_path: &Path) -> Result<Vec<Work>, String> {
 
 pub fn summary(store_path: &Path) -> Result<Summary, String> {
     let store = load(store_path)?;
-    let mut by_day: BTreeMap<&str, (u64, usize)> = BTreeMap::new();
+    type Day = (u64, usize, Vec<(String, u64)>);
+    let mut by_day: BTreeMap<&str, Day> = BTreeMap::new();
     let mut by_work = Vec::new();
     for (id, days) in &store.days {
+        let stored = store.works.get(id);
         for (day, seconds) in days {
             let entry = by_day.entry(day).or_default();
             entry.0 += seconds;
             entry.1 += 1;
+            let title = stored.map_or_else(|| id.clone(), |s| s.work.title.clone());
+            entry.2.push((title, *seconds));
         }
-        let stored = store.works.get(id);
         by_work.push(WorkTotal {
             work_id: id.clone(),
             title: stored.map_or_else(|| id.clone(), |s| s.work.title.clone()),
@@ -184,10 +269,14 @@ pub fn summary(store_path: &Path) -> Result<Summary, String> {
     let by_day: Vec<DayTotal> = by_day
         .into_iter()
         .rev()
-        .map(|(day, (seconds, works))| DayTotal {
-            day: day.to_string(),
-            seconds,
-            works,
+        .map(|(day, (seconds, works, mut titles))| {
+            titles.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            DayTotal {
+                day: day.to_string(),
+                seconds,
+                works,
+                titles,
+            }
         })
         .collect();
     Ok(Summary {

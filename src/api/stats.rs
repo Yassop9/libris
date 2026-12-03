@@ -1,5 +1,6 @@
 use crate::config::AppConfig;
 use crate::device::detect::discover as discover_vivlio;
+use crate::stats::insights;
 use serde_json::json;
 use tiny_http::{Method, Request};
 
@@ -16,30 +17,103 @@ pub(super) fn route(
 
 fn statistics() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
-    let Some(path) = discover_vivlio(config.vivlio_path.as_deref()) else {
-        return Ok(
-            json!({"available":false,"message":"Branche la Vivlio pour lire les statistiques KOReader."}),
-        );
+    let data_dir = super::data_dir()?;
+    import_legacy_once(&data_dir);
+    let history = data_dir.join("koreader-history.sqlite3");
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
+    let source = vivlio
+        .as_ref()
+        .map(|path| path.join("applications/koreader/settings/statistics.sqlite3"))
+        .filter(|source| source.is_file());
+    let read_error =
+        |error: rusqlite::Error| format!("Lecture des statistiques impossible : {error}");
+    // The archive keeps every page view ever seen, so a KOReader reset loses nothing.
+    let (snapshot, origin) = match (&source, &vivlio) {
+        (Some(source), Some(vivlio)) => {
+            let cache = data_dir.join("cache/koreader-statistics.sqlite3");
+            let mut snapshot = crate::stats::koreader::read_snapshot(source, &cache, &history)
+                .map_err(read_error)?;
+            link_stats_to_works(
+                &mut snapshot,
+                &super::library::locked_catalog(&config, Some(vivlio)),
+                &vivlio.join("applications/koreader"),
+            );
+            (Some(snapshot), "vivlio")
+        }
+        _ if history.is_file() => (
+            Some(crate::stats::koreader::read_history(&history).map_err(read_error)?),
+            "history",
+        ),
+        _ => (None, ""),
     };
-    let source = path.join("applications/koreader/settings/statistics.sqlite3");
-    if !source.is_file() {
-        return Ok(
-            json!({"available":false,"message":"Aucune base de statistiques KOReader trouvée sur la liseuse."}),
-        );
-    }
-    let config_path = crate::config::config_path().map_err(|error| error.to_string())?;
-    let cache = config_path
-        .parent()
-        .ok_or("Dossier de configuration introuvable.")?
-        .join("cache/koreader-statistics.sqlite3");
-    let mut snapshot = crate::stats::koreader::read_snapshot(&source, &cache)
-        .map_err(|error| format!("Lecture des statistiques impossible : {error}"))?;
-    link_stats_to_works(
-        &mut snapshot,
-        &super::library::locked_catalog(&config, Some(&path)),
-        &path.join("applications/koreader"),
-    );
-    Ok(json!({"available":true,"stats":snapshot}))
+    let tachimanga = {
+        let (_guard, store) = super::tachimanga::locked_store()?;
+        crate::stats::tachimanga::summary(&store)?
+    };
+    let today = insights::local_today();
+    let ko_days: Vec<(String, u64, usize)> = snapshot.as_ref().map_or_else(Vec::new, |s| {
+        s.days
+            .iter()
+            .map(|d| (d.date.clone(), d.seconds, d.pages))
+            .collect()
+    });
+    let tm_days: Vec<(String, u64)> = tachimanga
+        .by_day
+        .iter()
+        .map(|d| (d.day.clone(), d.seconds))
+        .collect();
+    let hours = snapshot.as_ref().map(|s| s.hours);
+    let message = match (&vivlio, &source) {
+        (None, _) => "Branche la Vivlio pour lire les statistiques KOReader.",
+        (Some(_), None) => "Aucune base de statistiques KOReader trouvée sur la liseuse.",
+        _ => "",
+    };
+    Ok(json!({
+        "available": snapshot.is_some(),
+        "source": origin,
+        "message": message,
+        "stats": snapshot,
+        "tachimanga_days": tachimanga.by_day,
+        "insights": {
+            "koreader": snapshot.as_ref().map(|_| insights::build(&ko_days, &[], hours, &today)),
+            "tachimanga": (!tm_days.is_empty()).then(|| insights::build(&[], &tm_days, None, &today)),
+            "global": insights::build(&ko_days, &tm_days, hours, &today),
+        },
+    }))
+}
+
+/// Imports, read only, what the old Gestionnaire Vivlio kept on the Mac: its KOReader copy
+/// and its Tachimanga archive (where the history since February 2025 lives). Once per run;
+/// both merges are idempotent.
+pub(super) fn import_legacy_once(data_dir: &std::path::Path) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let root = std::env::var_os("GV_MANGAS")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join("Mangas"))
+            });
+        let Some(legacy) = root.map(|root| root.join(".cache")) else {
+            return;
+        };
+        let koreader = legacy.join("statistiques_koreader.sqlite3");
+        if koreader.is_file() {
+            let cache = data_dir.join("cache/legacy-koreader-statistics.sqlite3");
+            let history = data_dir.join("koreader-history.sqlite3");
+            if let Err(error) = crate::stats::koreader::import_copy(&koreader, &cache, &history) {
+                eprintln!("Import de l'ancien historique KOReader impossible : {error}");
+            }
+        }
+        let tachimanga = legacy.join("tachimanga.json");
+        if tachimanga.is_file() {
+            let result = super::tachimanga::locked_store().and_then(|(_guard, store)| {
+                crate::stats::tachimanga::import_legacy(&store, &tachimanga)
+            });
+            if let Err(error) = result {
+                eprintln!("{error}");
+            }
+        }
+    });
 }
 
 pub(super) fn link_stats_to_works(

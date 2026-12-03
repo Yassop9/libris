@@ -67,6 +67,15 @@ pub struct DayStats {
     pub date: String,
     pub seconds: u64,
     pub pages: usize,
+    /// Books read that day, most read first.
+    pub books: Vec<DayBook>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DayBook {
+    pub title: String,
+    pub seconds: u64,
+    pub pages: usize,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -74,6 +83,7 @@ pub struct SessionStats {
     pub count: usize,
     pub average_seconds: u64,
     pub longest_seconds: u64,
+    pub longest_start_unix: Option<i64>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -105,7 +115,8 @@ pub fn summarize(
             (book.id, stats)
         })
         .collect();
-    let mut days = BTreeMap::<i64, (String, u64, BTreeSet<(i64, i64)>)>::new();
+    type DayBooks = BTreeMap<i64, (u64, BTreeSet<i64>)>;
+    let mut days = BTreeMap::<i64, (String, u64, BTreeSet<(i64, i64)>, DayBooks)>::new();
     let mut pages = BTreeSet::new();
     let mut hours = [0u64; 24];
     let mut weekdays = [0u64; 7];
@@ -120,10 +131,13 @@ pub fn summarize(
         }
         let day = days
             .entry(view.day_number)
-            .or_insert_with(|| (view.date.clone(), 0, BTreeSet::new()));
+            .or_insert_with(|| (view.date.clone(), 0, BTreeSet::new(), BTreeMap::new()));
         day.1 += view.seconds;
+        let day_book = day.3.entry(view.book_id).or_default();
+        day_book.0 += view.seconds;
         if view.page > 0 {
             day.2.insert((view.book_id, view.page));
+            day_book.1.insert(view.page);
         }
         hours[view.hour.min(23)] += view.seconds;
         weekdays[view.weekday.min(6)] += view.seconds;
@@ -133,10 +147,28 @@ pub fn summarize(
     let day_stats: Vec<DayStats> = days
         .into_values()
         .rev()
-        .map(|(date, seconds, day_pages)| DayStats {
-            date,
-            seconds,
-            pages: day_pages.len(),
+        .map(|(date, seconds, day_pages, day_books)| {
+            let mut books: Vec<DayBook> = day_books
+                .into_iter()
+                .map(|(id, (seconds, pages))| DayBook {
+                    title: book_stats
+                        .get(&id)
+                        .map_or_else(String::new, |b| b.title.clone()),
+                    seconds,
+                    pages: pages.len(),
+                })
+                .collect();
+            books.sort_by(|a, b| {
+                b.seconds
+                    .cmp(&a.seconds)
+                    .then_with(|| a.title.cmp(&b.title))
+            });
+            DayStats {
+                date,
+                seconds,
+                pages: day_pages.len(),
+                books,
+            }
         })
         .collect();
     let best_day = day_stats
@@ -170,27 +202,29 @@ pub fn summarize(
 }
 
 fn sessions(views: &[PageView]) -> SessionStats {
-    let mut durations = Vec::new();
+    let mut durations: Vec<(i64, u64)> = Vec::new();
     let mut previous_end = None;
     for view in views {
         let continues =
             previous_end.is_some_and(|end| view.start_unix - end <= SESSION_GAP_SECONDS);
         if continues {
-            *durations.last_mut().unwrap() += view.seconds;
+            durations.last_mut().unwrap().1 += view.seconds;
         } else {
-            durations.push(view.seconds);
+            durations.push((view.start_unix, view.seconds));
         }
         previous_end = Some(view.start_unix + view.seconds as i64);
     }
-    let total: u64 = durations.iter().sum();
+    let total: u64 = durations.iter().map(|session| session.1).sum();
+    let longest = durations.iter().max_by_key(|session| session.1);
     SessionStats {
         count: durations.len(),
         average_seconds: total.checked_div(durations.len() as u64).unwrap_or(0),
-        longest_seconds: durations.into_iter().max().unwrap_or(0),
+        longest_seconds: longest.map_or(0, |session| session.1),
+        longest_start_unix: longest.map(|session| session.0),
     }
 }
 
-fn streaks<T, U>(days: &BTreeMap<i64, (T, u64, U)>, today: i64) -> StreakStats {
+fn streaks<T, U, V>(days: &BTreeMap<i64, (T, u64, U, V)>, today: i64) -> StreakStats {
     let read: Vec<i64> = days
         .iter()
         .filter(|(_, day)| day.1 >= STREAK_MIN_SECONDS)
@@ -256,6 +290,7 @@ mod tests {
         assert_eq!(stats.sessions.count, 2);
         assert_eq!(stats.sessions.longest_seconds, 120);
         assert_eq!(stats.sessions.average_seconds, 75);
+        assert_eq!(stats.sessions.longest_start_unix, Some(0));
     }
 
     #[test]
@@ -289,6 +324,12 @@ mod tests {
         assert_eq!(stats.total_pages, 3);
         assert_eq!(stats.days[0].date, "jour-02");
         assert_eq!(stats.days[1].pages, 2);
+        assert_eq!(stats.days[1].books[0].title, "A");
+        assert_eq!(
+            (stats.days[1].books[0].seconds, stats.days[1].books[0].pages),
+            (60, 1)
+        );
+        assert_eq!(stats.days[1].books[1].title, "B");
         assert_eq!(stats.best_day.unwrap().date, "jour-02");
         assert_eq!(stats.books[0].title, "A");
         assert_eq!(stats.books[0].pages, 2);
