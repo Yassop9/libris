@@ -12,8 +12,10 @@ fn k(i: usize) -> u32 {
 
 fn block(state: &mut [u32; 4], chunk: &[u8]) {
     let m: Vec<u32> = chunk
-        .chunks_exact(4)
-        .map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|w| u32::from_le_bytes(*w))
         .collect();
     let [mut a, mut b, mut c, mut d] = *state;
     // The round index drives both the shift table and the message word: plain indexing reads best.
@@ -44,7 +46,7 @@ pub fn md5_hex(data: &[u8]) -> String {
         padded.push(0);
     }
     padded.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_le_bytes());
-    for chunk in padded.chunks_exact(64) {
+    for chunk in padded.as_chunks::<64>().0 {
         block(&mut state, chunk);
     }
     state

@@ -80,8 +80,11 @@ fn subtitle(e: &El, css: &Rules) -> bool {
     }
     let size = d.get("font-size").and_then(|s| {
         let n: f64 = s.trim_end_matches(['e', 'm', '%']).parse().ok()?;
-        Some(if s.ends_with('%') { n / 100.0 } else { n })
-            .filter(|_| s.ends_with("em") || s.ends_with('%'))
+        (s.ends_with("em") || s.ends_with('%')).then_some(if s.ends_with('%') {
+            n / 100.0
+        } else {
+            n
+        })
     });
     d.get("text-align") == Some(&"center")
         && matches!(

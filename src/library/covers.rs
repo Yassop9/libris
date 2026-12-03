@@ -526,7 +526,7 @@ fn comic_cover_candidates(archive: &ZipArchive<File>) -> Vec<(String, String)> {
         .filter(|name| is_visible_archive_image(name))
         .filter_map(|name| image_mime(name).map(|mime| (name.to_owned(), mime)))
         .collect();
-    images.sort_by(|left, right| left.0.to_lowercase().cmp(&right.0.to_lowercase()));
+    images.sort_by_key(|image| image.0.to_lowercase());
     images
 }
 

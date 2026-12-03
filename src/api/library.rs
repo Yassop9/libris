@@ -222,18 +222,13 @@ pub(super) fn parse_cover_query(url: &str) -> Result<(String, PathBuf), String> 
     let mut path = None;
     for pair in query.split('&') {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        match decode_query_component(key)?.as_str() {
-            "source_id" => {
-                if source_id.replace(decode_query_component(value)?).is_some() {
-                    return Err("Identifiant de source répété.".to_owned());
-                }
-            }
-            "path" => {
-                if path.replace(decode_query_component(value)?).is_some() {
-                    return Err("Chemin répété.".to_owned());
-                }
-            }
-            _ => {}
+        let (slot, repeated) = match decode_query_component(key)?.as_str() {
+            "source_id" => (&mut source_id, "Identifiant de source répété."),
+            "path" => (&mut path, "Chemin répété."),
+            _ => continue,
+        };
+        if slot.replace(decode_query_component(value)?).is_some() {
+            return Err(repeated.to_owned());
         }
     }
     let source_id = source_id.filter(|value| !value.is_empty());

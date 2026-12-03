@@ -106,7 +106,7 @@ pub(super) fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
             }
         })
         .collect();
-    items.sort_by(|left, right| left.title.to_lowercase().cmp(&right.title.to_lowercase()));
+    items.sort_by_key(|item| item.title.to_lowercase());
     items
 }
 

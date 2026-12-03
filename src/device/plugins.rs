@@ -57,7 +57,7 @@ pub fn list_plugins(koreader_root: &Path) -> io::Result<Vec<InstalledPlugin>> {
             }
         })
         .collect::<Vec<_>>();
-    plugins.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    plugins.sort_by_key(|plugin| plugin.name.to_lowercase());
     Ok(plugins)
 }
 
