@@ -18,13 +18,15 @@ New-Item -ItemType Directory -Path $App -Force | Out-Null
 
 # 1. Binaire. Les chemins de la machine de construction sont masqués (aucun nom d'utilisateur dans l'exe).
 $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
-$env:RUSTFLAGS = "--remap-path-prefix=$($env:USERPROFILE)=/home --remap-path-prefix=$CargoHome=/cargo --remap-path-prefix=$Racine=/libris $($env:RUSTFLAGS)"
+# Runtime C lié en statique : un Windows propre n'a pas forcément VCRUNTIME140.dll (Visual C++ Redistributable).
+$env:RUSTFLAGS = "-C target-feature=+crt-static --remap-path-prefix=$($env:USERPROFILE)=/home --remap-path-prefix=$CargoHome=/cargo --remap-path-prefix=$Racine=/libris $($env:RUSTFLAGS)"
 cargo build --release --locked --target x86_64-pc-windows-msvc
 if ($LASTEXITCODE) { throw 'cargo build a échoué' }
 $Exe = Join-Path $Racine 'target\x86_64-pc-windows-msvc\release\libris.exe'
 
 $octets = [IO.File]::ReadAllBytes($Exe)
 if ([Text.Encoding]::Latin1.GetString($octets) -match '(?i)[A-Z]:\\Users\\') { throw "libris.exe contient encore un chemin C:\Users\ : construction refusée." }
+if ([Text.Encoding]::Latin1.GetString($octets) -match '(?i)VCRUNTIME\d+\.dll|MSVCP\d+\.dll') { throw 'libris.exe dépend du Visual C++ Redistributable : construction refusée.' }
 $pe = [BitConverter]::ToInt32($octets, 0x3C)
 if ([BitConverter]::ToUInt16($octets, $pe + 24 + 68) -ne 2) { throw 'libris.exe ouvrirait une console (sous-système différent de WINDOWS).' }
 
