@@ -39,6 +39,7 @@ pub fn choose_folder() -> io::Result<Option<PathBuf>> {
 
 /// Creates a PDF thumbnail with the native macOS Quick Look tool when available.
 /// The caller owns `output_dir` and is responsible for removing it afterward.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only covers.rs on macOS calls it
 pub fn pdf_thumbnail(
     source: &std::path::Path,
     output_dir: &std::path::Path,
@@ -101,7 +102,7 @@ pub fn pdf_thumbnail(
         {
             return Ok(Some(thumbnail));
         }
-        return Ok(None);
+        Ok(None)
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -141,7 +142,7 @@ mod tests {
         )
         .unwrap();
         for offset in offsets {
-            write!(bytes, "{offset:010} 00000 n \n").unwrap();
+            writeln!(bytes, "{offset:010} 00000 n ").unwrap();
         }
         write!(
             bytes,

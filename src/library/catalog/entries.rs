@@ -81,7 +81,7 @@ pub(super) fn describe_entry(
     let is_at_root = file
         .relative_path
         .parent()
-        .map_or(true, |parent| parent.as_os_str().is_empty());
+        .is_none_or(|parent| parent.as_os_str().is_empty());
     let root_folder = source
         .scan_root
         .file_name()

@@ -88,10 +88,10 @@ mod tests {
         fs::create_dir_all(vivlio.join("Livres")).unwrap();
 
         let mut roots: Vec<LibraryRoot> = Vec::new();
-        let added = add_external_root(&mut roots, &books, &[vivlio.clone()]).unwrap();
+        let added = add_external_root(&mut roots, &books, std::slice::from_ref(&vivlio)).unwrap();
         assert_eq!(added.path, books.canonicalize().unwrap());
         assert_eq!(roots.len(), 1);
-        assert!(add_external_root(&mut roots, &books, &[vivlio.clone()]).is_err());
+        assert!(add_external_root(&mut roots, &books, std::slice::from_ref(&vivlio)).is_err());
         assert!(add_external_root(&mut roots, &vivlio.join("Livres"), &[vivlio]).is_err());
     }
 }

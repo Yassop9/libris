@@ -162,7 +162,6 @@ mod tests {
     }
 
     use std::fs;
-    use std::path::PathBuf;
 
     #[test]
     fn lists_installed_plugins_and_reads_disabled_state_without_writing() {
@@ -212,6 +211,6 @@ mod tests {
             fs::read(root.join("settings.reader.lua")).unwrap(),
             original
         );
-        fs::remove_dir_all(PathBuf::from(root)).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 }

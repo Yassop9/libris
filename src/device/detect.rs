@@ -39,10 +39,10 @@ pub fn discover(configured: Option<&Path>) -> Option<PathBuf> {
             .filter(|path| is_vivlio_root(path))
             .collect();
         candidates.sort();
-        return candidates
+        candidates
             .into_iter()
             .next()
-            .and_then(|path| path.canonicalize().ok());
+            .and_then(|path| path.canonicalize().ok())
     }
 
     #[cfg(target_os = "windows")]

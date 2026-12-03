@@ -303,7 +303,13 @@ mod tests {
 
     fn run(s: &Setup, items: &[(&str, Option<Decision>)]) -> Vec<Outcome> {
         let items: Vec<_> = items.iter().map(|(p, d)| (p.to_string(), *d)).collect();
-        retrieve(&s.livres, &s.mac, &[s.mac.clone()], &s.backups, &items)
+        retrieve(
+            &s.livres,
+            &s.mac,
+            std::slice::from_ref(&s.mac),
+            &s.backups,
+            &items,
+        )
     }
 
     #[test]
@@ -314,7 +320,7 @@ mod tests {
         let same = put(&s.livres, "Same.epub", b"same");
         let diff = put(&s.livres, "x/Diff.epub", b"reader version");
         let new = put(&s.livres, "New.epub", b"new");
-        let index = mac_index(&[s.mac.clone()]);
+        let index = mac_index(std::slice::from_ref(&s.mac));
         assert_eq!(classify(&same, &index, true).unwrap().0, Status::Present);
         let (status, existing) = classify(&diff, &index, true).unwrap();
         assert_eq!(status, Status::Different);
@@ -427,7 +433,7 @@ mod tests {
         let same = put(&s.livres, "Pre\u{301}fe\u{300}re.EPUB", b"same bytes");
         let diff = put(&s.livres, "other.epub", b"reader longer");
         let new = put(&s.livres, "New.epub", b"new");
-        let index = mac_index(&[s.mac.clone()]);
+        let index = mac_index(std::slice::from_ref(&s.mac));
         assert_eq!(classify(&same, &index, false).unwrap().0, Status::Present);
         assert_eq!(classify(&diff, &index, false).unwrap().0, Status::Different);
         assert_eq!(classify(&new, &index, false).unwrap().0, Status::Absent);
