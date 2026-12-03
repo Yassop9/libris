@@ -303,6 +303,7 @@ mod tests {
             copies: vec![],
             progress: None,
             cover_url: None,
+            duplicates: None,
         }
     }
 
@@ -317,6 +318,7 @@ mod tests {
             content_id: "c".into(),
             volume_number: volume,
             progress: None,
+            isbn: None,
         }
     }
 

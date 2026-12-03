@@ -8,23 +8,11 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 
 pub(super) fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
-    let mut parents: HashMap<String, String> = HashMap::new();
-    let mut content_groups: HashMap<String, String> = HashMap::new();
-    for book in &books {
-        parents
-            .entry(book.group_key.clone())
-            .or_insert_with(|| book.group_key.clone());
-        if let Some(previous_group) = content_groups.get(&book.copy.content_id).cloned() {
-            unite(&mut parents, &previous_group, &book.group_key);
-        } else {
-            content_groups.insert(book.copy.content_id.clone(), book.group_key.clone());
-        }
-    }
-
+    // Entries sharing a file were already folded together by `dedupe::resolve` when the
+    // duplicate mode asks for it, so the group key alone decides the item.
     let mut groups: HashMap<String, Vec<CatalogEntry>> = HashMap::new();
     for book in books {
-        let group = find_group(&mut parents, &book.group_key);
-        groups.entry(group).or_default().push(book);
+        groups.entry(book.group_key.clone()).or_default().push(book);
     }
 
     let mut items: Vec<_> = groups
@@ -40,9 +28,10 @@ pub(super) fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
                     })
                     .then_with(|| left.copy.relative_path.cmp(&right.copy.relative_path))
             });
-            let title = group[0].title.clone();
-            let series = group[0].series.clone();
-            let author = group[0].author.clone();
+            let lead = group.iter().find(|entry| entry.lead).unwrap_or(&group[0]);
+            let title = lead.title.clone();
+            let series = lead.series.clone();
+            let author = lead.author.clone();
             let content_kind = if group.iter().any(|entry| entry.content_kind == "manga") {
                 "manga".to_owned()
             } else if group
@@ -89,10 +78,8 @@ pub(super) fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
                     })
                     .then_with(|| left.relative_path.cmp(&right.relative_path))
             });
-            let digest = Sha256::digest(key.as_bytes());
-            let id = format!("work-{}", to_hex(&digest[12..]));
             CatalogItem {
-                id,
+                id: work_id(&key),
                 title,
                 series,
                 author,
@@ -103,6 +90,7 @@ pub(super) fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
                 progress: aggregate_progress(&copies),
                 copies,
                 cover_url: None,
+                duplicates: None,
             }
         })
         .collect();
@@ -110,28 +98,7 @@ pub(super) fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
     items
 }
 
-pub(super) fn find_group(parents: &mut HashMap<String, String>, group: &str) -> String {
-    let parent = parents
-        .get(group)
-        .cloned()
-        .unwrap_or_else(|| group.to_owned());
-    if parent == group {
-        return parent;
-    }
-    let root = find_group(parents, &parent);
-    parents.insert(group.to_owned(), root.clone());
-    root
-}
-
-pub(super) fn unite(parents: &mut HashMap<String, String>, left: &str, right: &str) {
-    let left_root = find_group(parents, left);
-    let right_root = find_group(parents, right);
-    if left_root != right_root {
-        let (root, child) = if left_root < right_root {
-            (left_root, right_root)
-        } else {
-            (right_root, left_root)
-        };
-        parents.insert(child, root);
-    }
+pub(super) fn work_id(group_key: &str) -> String {
+    let digest = Sha256::digest(group_key.as_bytes());
+    format!("work-{}", to_hex(&digest[12..]))
 }

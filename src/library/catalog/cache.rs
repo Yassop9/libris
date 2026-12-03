@@ -15,7 +15,7 @@ pub(super) struct CachedBook {
     pub(super) metadata: metadata::BookMetadata,
 }
 
-pub(super) const CATALOG_CACHE_VERSION: u8 = 2;
+pub(super) const CATALOG_CACHE_VERSION: u8 = 3;
 
 pub(super) fn load_catalog_cache(path: &Path) -> HashMap<String, CachedBook> {
     fs::read(path)

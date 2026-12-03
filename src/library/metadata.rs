@@ -17,6 +17,8 @@ pub struct BookMetadata {
     pub number: Option<String>,
     pub language: Option<String>,
     pub fixed_layout: bool,
+    /// Digits of the first ISBN-looking `dc:identifier` (EPUB only), used to spot other editions.
+    pub isbn: Option<String>,
     /// Archive path of the cover image (or cover page as a last resort), EPUB only.
     pub cover_path: Option<String>,
 }
@@ -79,6 +81,7 @@ fn merge(mut fallback: BookMetadata, metadata: BookMetadata) -> BookMetadata {
     }
     fallback.language = metadata.language.filter(|value| !value.trim().is_empty());
     fallback.fixed_layout = metadata.fixed_layout;
+    fallback.isbn = metadata.isbn;
     fallback.cover_path = metadata.cover_path;
     fallback
 }
@@ -249,6 +252,7 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
                     b"title" => Some("title"),
                     b"creator" | b"writer" => Some("author"),
                     b"language" if epub => Some("language"),
+                    b"identifier" if epub => Some("identifier"),
                     b"series" => Some("series"),
                     b"volume" => Some("volume_number"),
                     b"number" => Some("number"),
@@ -303,6 +307,9 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
                             "number" => metadata.number = Some(value),
                             "language" => metadata.language = Some(value),
                             "layout" => metadata.fixed_layout = value == "pre-paginated",
+                            "identifier" if metadata.isbn.is_none() => {
+                                metadata.isbn = isbn_of(&value)
+                            }
                             _ => {}
                         }
                     }
@@ -315,6 +322,20 @@ fn parse_metadata(xml: &str, epub: bool) -> BookMetadata {
     }
 
     metadata
+}
+
+/// The ISBN-10/13 digits of an identifier, when it looks like one (`urn:isbn:…`, 978…, or 10 digits).
+fn isbn_of(identifier: &str) -> Option<String> {
+    let digits: String = identifier
+        .chars()
+        .filter(|c| c.is_ascii_digit() || matches!(c, 'x' | 'X'))
+        .collect::<String>()
+        .to_uppercase();
+    let plausible = identifier.to_lowercase().contains("isbn")
+        || digits.starts_with("978")
+        || digits.starts_with("979")
+        || digits.len() == 10;
+    (matches!(digits.len(), 10 | 13) && plausible).then_some(digits)
 }
 
 fn attribute(
@@ -512,5 +533,22 @@ mod tests {
         assert!(metadata.cover_path.is_none());
         assert_eq!(resolve_href("a.opf", "%zz%2"), "%zz%2");
         assert_eq!(resolve_href("a/b.opf", "../../../x"), "x");
+    }
+
+    #[test]
+    fn reads_the_isbn_from_identifiers() {
+        let opf = |ids: &str| {
+            format!("<package xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><metadata><dc:title>T</dc:title>{ids}</metadata></package>")
+        };
+        let isbn = |ids: &str| epub_with(&opf(ids), &[]).isbn;
+        assert_eq!(
+            isbn("<dc:identifier>urn:uuid:1234</dc:identifier><dc:identifier>urn:isbn:978-2-266-32048-1</dc:identifier>").as_deref(),
+            Some("9782266320481")
+        );
+        assert_eq!(
+            isbn("<dc:identifier>2070368228</dc:identifier>").as_deref(),
+            Some("2070368228")
+        );
+        assert_eq!(isbn("<dc:identifier>urn:uuid:12345</dc:identifier>"), None);
     }
 }

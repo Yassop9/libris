@@ -24,6 +24,8 @@ pub(super) struct CatalogEntry {
     pub(super) cache_key: String,
     pub(super) cache_record: CachedBook,
     pub(super) copy: BookCopy,
+    /// Chosen to give its title to the merged item (fusion or duplicate principal).
+    pub(super) lead: bool,
 }
 
 pub(super) fn describe_entry(
@@ -164,7 +166,9 @@ pub(super) fn describe_entry(
             content_id,
             volume_number,
             progress: source_progress(source, file),
+            isbn: metadata.isbn.clone(),
         },
+        lead: false,
     })
 }
 
