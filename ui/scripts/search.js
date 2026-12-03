@@ -65,6 +65,24 @@ function resultCard(result, owned) {
   return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="badge badge-success">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? `<a class="button button-primary" href="${escapeHtml(result.download)}" target="_blank" rel="noopener noreferrer"><span data-icon="arrow-down-tray" aria-hidden="true"></span> ${escapeHtml(result.downloadLabel || "EPUB")}</a>` : ""}</span></div></article>`;
 }
 
+const RECENT_KEY = "libris-recent-searches";
+const RECENT_MAX = 8;
+
+export function recentSearches() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(RECENT_KEY));
+    return Array.isArray(stored) ? stored.filter((query) => typeof query === "string" && query.trim()).slice(0, RECENT_MAX) : [];
+  } catch { return []; }
+}
+
+/** Puts `query` first (no duplicate, accents and case ignored) and keeps the last few. */
+export function rememberSearch(query) {
+  const key = normalize(query);
+  const next = [query, ...recentSearches().filter((old) => normalize(old) !== key)].slice(0, RECENT_MAX);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  return next;
+}
+
 export function initializeSearch() {
   const root = document.querySelector("#page-content");
   const modeButtons = root.querySelectorAll("[data-search-mode]");
@@ -98,6 +116,29 @@ export function initializeSearch() {
     active.push(...extra.map((source) => [source.id, source]));
     renderTags();
   });
+
+  const recentBox = root.querySelector("[data-recent-searches]");
+  const renderRecent = () => {
+    const recent = recentSearches();
+    recentBox.hidden = !recent.length;
+    recentBox.innerHTML = recent.length
+      ? `<h2>Recherches récentes</h2>${recent.map((query) => `<button class="filter-chip" type="button" data-recent="${escapeHtml(query)}">${escapeHtml(query)}</button>`).join("")}<button class="text-link" type="button" data-recent-clear>Effacer</button>`
+      : "";
+  };
+  recentBox.addEventListener("click", (event) => {
+    if (event.target.closest("[data-recent-clear]")) {
+      localStorage.removeItem(RECENT_KEY);
+      return renderRecent();
+    }
+    const chip = event.target.closest("[data-recent]");
+    if (chip) {
+      form.elements.query.value = chip.dataset.recent;
+      launch(chip.dataset.recent);
+    }
+  });
+  // The last query stays in the field, ready to be searched again or edited.
+  form.elements.query.value = recentSearches()[0] || "";
+  renderRecent();
 
   let searchId = 0;
   const runSearch = async (query, only) => {
@@ -135,14 +176,19 @@ export function initializeSearch() {
     }));
   };
 
+  const launch = (query, only) => {
+    rememberSearch(query);
+    renderRecent();
+    runSearch(query, only);
+  };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const query = form.elements.query.value.trim();
-    if (query) runSearch(query);
+    if (query) launch(query);
   });
   root.querySelectorAll("[data-search-example]").forEach((button) => button.addEventListener("click", () => {
     form.elements.query.value = button.dataset.searchExample;
-    runSearch(button.dataset.searchExample, button.dataset.searchSource);
+    launch(button.dataset.searchExample, button.dataset.searchSource);
   }));
 
   novelForm?.addEventListener("submit", async (event) => {

@@ -16,6 +16,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - Light novels via plugins LNReader (bac à sable macOS) et Yarashii, en EPUB.
 - Intégration Suwayomi (statut, chapitres, import).
 - Variable `LIBRIS_DATA_DIR` pour un dossier de données isolé.
+- Doublons : modes d’affichage (tous, masquer, regrouper), choix de l’entrée principale, analyse par ISBN, éditions et noms proches, fusion avec confirmation (progression de chaque exemplaire montrée avant) et annulation de la fusion entière.
+- Étagères : ordre manuel des séries (boutons monter/descendre) et tri « Ordre de l’étagère ».
+- Accueil : nouveaux chapitres et tomes à envoyer sur la liseuse (sûrs et à valider, fichiers seulement sur la liseuse, chapitres Suwayomi à importer), derniers transferts, séries les plus lourdes et espace par disque.
+- Recherche : recherches récentes mémorisées, réutilisables et effaçables.
 - Documentation, guide, modèles d’issues et de pull requests, licences tierces.
 
 ### Modifié

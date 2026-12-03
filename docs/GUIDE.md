@@ -12,15 +12,22 @@ La liseuse est reconnue quand le volume contient les dossiers `Livres` et `appli
 
 ## Tableau de bord
 
-Résumé de ta lecture : reprendre ma lecture, ajouts récents, dernières lectures.
+Résumé de ta lecture : reprendre ma lecture, séries récentes, dernières lectures.
+
+- **Nouveaux chapitres** : quand des tomes ou chapitres sont sur le Mac sans être sur la liseuse (pour les séries déjà présentes sur la liseuse), un encart les compte. « Voir le détail » sépare les éléments **sûrs** (cochés) des éléments **à valider** (non cochés, avec la raison : autre version déjà sur la liseuse, plusieurs versions sur le Mac, tome complet alors que la liseuse a des chapitres, aucun numéro reconnu). Il liste aussi les fichiers présents **seulement sur la liseuse** et signale les chapitres Suwayomi pas encore importés.
+- **Derniers transferts** : les opérations récentes du journal.
+- **Ce qui prend le plus de place** : les séries les plus lourdes (sur la liseuse si elle est branchée), et l’espace utilisé par chaque disque (dossiers de bibliothèque et liseuse).
 
 ## Bibliothèque
 
 - Formats reconnus : CBZ, CBR, CB7, ZIP, PDF, EPUB, DJVU, FB2, MOBI, AZW3, TXT. Les métadonnées et couvertures sont lues pour EPUB, CBZ/ZIP et PDF (la miniature PDF utilise Quick Look sur macOS).
 - Les tomes d’une même série sont regroupés d’après les métadonnées (ComicInfo, EPUB) ou le nom des fichiers, puis triés par numéro.
 - Chaque série a sa page, chaque tome aussi : couverture (choix parmi des candidats ou fichier importé), carnet de lecture, envoi vers la liseuse.
-- **Étagères** pour organiser des séries.
-- **Doublons** : détection, avec masquage ou fusion des entrées (sans supprimer de fichier).
+- **Étagères** pour organiser des séries. Choisis une étagère dans le filtre, puis « Ordonner l’étagère… » : les boutons ↑ ↓ changent l’ordre des séries (enregistré tout de suite). Le tri « Ordre de l’étagère » l’applique dans la liste.
+- **Doublons** (bouton « Doublons ») : rien n’est jamais supprimé ni déplacé, tout s’annule.
+  - *Affichage* : **Regrouper** (par défaut) rassemble les entrées qui contiennent un fichier identique ; **Masquer** les replie sous l’entrée principale ; **Tous** garde chaque entrée séparée et signale les doublons. « Mettre en avant » choisit l’entrée principale d’un groupe.
+  - *Fusion* : Libris propose les entrées qui ont le même ISBN, qui sont d’autres éditions (même titre, auteur et tome) ou qui ont des noms proches (rien n’est fusionné sur un nom proche sans ton accord). Avant de fusionner, si les fichiers diffèrent ou si les progressions de lecture diffèrent, Libris montre la progression de chaque exemplaire et demande confirmation. « Annuler la fusion » sépare de nouveau les entrées.
+  - Les fichiers identiques et les tomes en plusieurs fichiers peuvent aussi être masqués copie par copie.
 - **Import** de fichiers dans la bibliothèque.
 - **Migration** : déplacement de la bibliothèque vers un autre dossier (plan, puis exécution suivie).
 - La progression de lecture vient des fichiers `.sdr` écrits par KOReader sur la liseuse.

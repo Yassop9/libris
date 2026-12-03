@@ -99,14 +99,18 @@ fn mark_new(chapters: &[DiskChapter], library: &[ChapterKey]) -> Vec<bool> {
         .collect()
 }
 
-fn chapters() -> super::ApiResult {
-    let config = AppConfig::load().map_err(|e| e.to_string())?;
+type FlaggedDownloads = (PathBuf, Vec<(DiskChapter, bool)>);
+
+/// Downloaded chapters with their `new` flag (absent from `catalog`); `None` when no downloads
+/// folder is configured.
+pub(super) fn downloads_with_flags(
+    config: &AppConfig,
+    catalog: &crate::library::catalog::LibraryCatalog,
+) -> Result<Option<FlaggedDownloads>, String> {
     let Some(dir) = config.suwayomi_downloads.clone() else {
-        return Ok(json!({"configured": false, "chapters": []}));
+        return Ok(None);
     };
     let found = scan_downloads(&dir)?;
-    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
-    let catalog = super::library::locked_catalog(&config, vivlio.as_deref());
     let library: Vec<ChapterKey> = catalog
         .items
         .iter()
@@ -115,9 +119,21 @@ fn chapters() -> super::ApiResult {
         .filter_map(ChapterKey::from_file_name)
         .collect();
     let flags = mark_new(&found, &library);
+    Ok(Some((dir, found.into_iter().zip(flags).collect())))
+}
+
+fn chapters() -> super::ApiResult {
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    if config.suwayomi_downloads.is_none() {
+        return Ok(json!({"configured": false, "chapters": []}));
+    }
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
+    let catalog = super::library::locked_catalog(&config, vivlio.as_deref());
+    let Some((dir, found)) = downloads_with_flags(&config, &catalog)? else {
+        return Ok(json!({"configured": false, "chapters": []}));
+    };
     let list: Vec<_> = found
         .iter()
-        .zip(flags)
         .map(|(c, new)| {
             json!({"id": c.id, "source": c.source, "series": c.series,
                 "name": c.chapter_name, "number": c.number, "new": new})

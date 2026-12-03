@@ -9,11 +9,13 @@ pub mod import;
 pub mod md5;
 pub mod metadata;
 pub mod migrate;
+pub mod news;
 pub mod overrides;
 pub mod reader;
 pub mod roots;
 pub mod scanner;
 pub mod shelves;
+pub mod storage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
