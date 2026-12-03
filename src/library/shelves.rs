@@ -84,6 +84,30 @@ pub fn set_item(
     .ok_or_else(|| "Étagère introuvable.".into())
 }
 
+/// Sets the manual order of a shelf. `order` lists work ids in the wanted order; unknown ids are
+/// ignored and members it omits keep their relative order at the end, so no work is ever lost.
+pub fn reorder(data_dir: &Path, shelf_id: &str, order: &[String]) -> Result<Shelf, String> {
+    store::update_json(&file(data_dir), |v: &mut Vec<Shelf>| {
+        let shelf = v.iter_mut().find(|s| s.id == shelf_id)?;
+        let mut sorted: Vec<String> = Vec::with_capacity(shelf.work_ids.len());
+        for id in order {
+            if shelf.work_ids.contains(id) && !sorted.contains(id) {
+                sorted.push(id.clone());
+            }
+        }
+        let rest: Vec<String> = shelf
+            .work_ids
+            .iter()
+            .filter(|id| !sorted.contains(id))
+            .cloned()
+            .collect();
+        sorted.extend(rest);
+        shelf.work_ids = sorted;
+        Some(shelf.clone())
+    })?
+    .ok_or_else(|| "Étagère introuvable.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,5 +133,23 @@ mod tests {
         delete(&dir, &shelf.id).unwrap();
         assert!(delete(&dir, &shelf.id).is_err());
         assert!(list(&dir).unwrap().is_empty());
+    }
+
+    #[test]
+    fn manual_order_persists_and_never_loses_works() {
+        let dir = store::test_dir("shelves-order");
+        let shelf = create(&dir, "Série").unwrap();
+        for id in ["a", "b", "c", "d"] {
+            set_item(&dir, &shelf.id, id, true).unwrap();
+        }
+        let order = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let moved = reorder(&dir, &shelf.id, &order(&["c", "a", "zzz", "c"])).unwrap();
+        assert_eq!(moved.work_ids, ["c", "a", "b", "d"]);
+        assert_eq!(list(&dir).unwrap()[0].work_ids, ["c", "a", "b", "d"]);
+        // A work added later goes last; removing and re-adding moves it to the end.
+        set_item(&dir, &shelf.id, "e", true).unwrap();
+        set_item(&dir, &shelf.id, "c", false).unwrap();
+        assert_eq!(list(&dir).unwrap()[0].work_ids, ["a", "b", "d", "e"]);
+        assert!(reorder(&dir, "nope", &[]).is_err());
     }
 }

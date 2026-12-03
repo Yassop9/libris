@@ -5,7 +5,7 @@ import { mountSeriesNotes } from "./series-notes.js";
 import { mountSeriesTransfer } from "./series-transfer.js";
 import { mountLibraryDuplicates } from "./library-duplicates.js";
 import { mountLibraryImport } from "./library-import.js";
-import { loadShelves, openShelvesDialog } from "./library-shelves.js";
+import { loadShelves, openShelfOrderDialog, openShelvesDialog } from "./library-shelves.js";
 import { renderVolumePage } from "./library-volume.js";
 import { percentOf, progressBar, typeLabel, volumeCard, volumeRow, volumesOf } from "./library-volumes.js";
 import { notFoundMarkup } from "./ui-kit.js";
@@ -15,8 +15,11 @@ const SORTS = {
   title: (a, b) => a.title.localeCompare(b.title, "fr", { numeric: true }),
   read: (a, b) => (b.progress?.last_read_unix || 0) - (a.progress?.last_read_unix || 0),
   added: (a, b) => lastAdded(b) - lastAdded(a),
+  shelf: (a, b) => a.title.localeCompare(b.title, "fr", { numeric: true }), // refined in filteredItems
 };
 const lastAdded = (item) => Math.max(0, ...(item.copies || []).map((copy) => copy.modified_unix || 0));
+const duplicateBadge = (item) => item.duplicates
+  ? `<span class="badge badge-muted" title="${escapeHtml(item.duplicates.cards.map((card) => card.title).join(" · "))}">${item.duplicates.hidden ? `${plural(item.duplicates.hidden, "doublon")} replié${item.duplicates.hidden > 1 ? "s" : ""}` : "Doublon possible"}</span>` : "";
 const plural = (n, word) => `${n.toLocaleString("fr-FR")} ${word}${n > 1 ? "s" : ""}`;
 
 function loadPrefs() {
@@ -56,12 +59,15 @@ export async function initializeLibrary() {
     ).join("") : `<div class="empty-state"><strong>Aucun dossier de livres</strong><p>Ajoute un dossier ou branche ta Vivlio pour remplir la bibliothèque.</p><a class="button button-primary" href="#settings" data-page="settings">Ajouter un dossier</a></div>`;
 
     const shelfSelect = root.querySelector("[data-library-shelf]");
+    const orderButton = root.querySelector("[data-library-shelf-order]");
+    orderButton.addEventListener("click", () => openShelfOrderDialog({ shelfId: prefs.shelf, items, onChange: syncShelves }));
     const syncShelves = (next) => {
       shelfList = next;
       if (prefs.shelf !== "all" && !next.some((shelf) => shelf.id === prefs.shelf)) prefs.shelf = "all";
       shelfSelect.innerHTML = `<option value="all">Toutes</option>${next.map((shelf) => `<option value="${escapeHtml(shelf.id)}">${escapeHtml(shelf.name)} (${shelf.work_ids.length})</option>`).join("")}`;
       shelfSelect.value = prefs.shelf;
       shelfSelect.closest("label").hidden = !next.length;
+      orderButton.hidden = prefs.shelf === "all";
       render();
     };
     const shelfDialog = (item) => () => openShelvesDialog({ workId: item.id, title: item.title, onChange: syncShelves });
@@ -75,10 +81,12 @@ export async function initializeLibrary() {
         if (shelf && !shelf.work_ids.includes(item.id)) return false;
         const copies = (item.copies || []).map((copy) => `${copy.source_name} ${copy.relative_path}`).join(" ");
         return `${item.title} ${item.series || ""} ${item.author || ""} ${copies}`.toLocaleLowerCase("fr").includes(query);
-      }).sort(SORTS[prefs.sort]);
+      }).sort(prefs.sort === "shelf" && shelf
+        ? (a, b) => shelf.work_ids.indexOf(a.id) - shelf.work_ids.indexOf(b.id)
+        : SORTS[prefs.sort]);
     };
     const href = (item) => `#library/${encodeURIComponent(item.id)}`;
-    const card = (item) => `<a class="library-book-card" href="${href(item)}" aria-label="${escapeHtml(item.title)}"><span class="library-book-cover">${coverMarkup(item)}</span><span class="library-book-info"><strong title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || typeLabel(item))}</small>${progressBar(percentOf(item.progress))}</span></a>`;
+    const card = (item) => `<a class="library-book-card" href="${href(item)}" aria-label="${escapeHtml(item.title)}"><span class="library-book-cover">${coverMarkup(item)}</span><span class="library-book-info"><strong title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || typeLabel(item))}</small>${progressBar(percentOf(item.progress))}${duplicateBadge(item)}</span></a>`;
     const row = (item) => `<a class="library-work-row" href="${href(item)}" aria-label="${escapeHtml(item.title)}"><span class="library-row-cover">${coverMarkup(item)}</span><span class="library-row-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml([item.author, item.formats.join(" · ")].filter(Boolean).join(" · "))}</small></span><span class="library-row-state">${plural(volumesOf(item).length, "volume")}</span></a>`;
 
     const seriesHeader = (item, volumes) => {
@@ -154,7 +162,7 @@ export async function initializeLibrary() {
     for (const [name, key] of [["[data-library-progress]", "progress"], ["[data-library-sort]", "sort"], ["[data-library-shelf]", "shelf"]]) {
       const select = root.querySelector(name);
       select.value = prefs[key];
-      select.addEventListener("change", () => { prefs[key] = select.value; savePrefs(); render(); });
+      select.addEventListener("change", () => { prefs[key] = select.value; orderButton.hidden = prefs.shelf === "all"; savePrefs(); render(); });
     }
     pressed(kindButtons, (b) => b.dataset.libraryKind === prefs.kind);
     pressed(viewButtons, (b) => b.dataset.libraryView === prefs.view);
