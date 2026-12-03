@@ -1,0 +1,36 @@
+name: Signaler un bug
+description: Libris ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: N’inclus aucune donnée personnelle (chemins de ton dossier utilisateur, titres de tes livres). Anonymise tes captures et messages.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Que s’est-il passé ? Qu’attendais-tu ?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Système
+      options: [macOS, Windows, Autre]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de Libris
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages du terminal (anonymisés)
+      render: text
