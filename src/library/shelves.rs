@@ -84,6 +84,21 @@ pub fn set_item(
     .ok_or_else(|| "Étagère introuvable.".into())
 }
 
+/// A work whose id changed (its file was renamed or moved): the shelves follow it.
+pub fn replace_work(data_dir: &Path, from: &str, to: &str) -> Result<(), String> {
+    store::update_json(&file(data_dir), |v: &mut Vec<Shelf>| {
+        for shelf in v
+            .iter_mut()
+            .filter(|s| s.work_ids.iter().any(|w| w == from))
+        {
+            shelf.work_ids.retain(|w| w != from);
+            if !shelf.work_ids.iter().any(|w| w == to) {
+                shelf.work_ids.push(to.into());
+            }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

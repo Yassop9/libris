@@ -67,6 +67,15 @@ pub fn delete(data_dir: &Path, id: &str) -> Result<(), String> {
     }
 }
 
+/// A work whose id changed (its file was renamed or moved): its notes follow it.
+pub fn replace_work(data_dir: &Path, from: &str, to: &str) -> Result<(), String> {
+    store::update_json(&file(data_dir), |v: &mut Vec<Note>| {
+        v.iter_mut()
+            .filter(|n| n.work_id == from)
+            .for_each(|n| n.work_id = to.into());
+    })
+}
+
 /// Notes of one work, oldest first.
 pub fn list_for_work(data_dir: &Path, work_id: &str) -> Result<Vec<Note>, String> {
     let all: Vec<Note> = store::read_json(&file(data_dir))?;

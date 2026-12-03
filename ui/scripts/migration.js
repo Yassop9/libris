@@ -1,7 +1,26 @@
 import { apiGet, apiPost, escapeHtml, formatSize } from "./api.js";
-import { toast } from "./ui-kit.js";
+import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
 const num = (n) => n.toLocaleString("fr-FR");
+
+/** Sends the old folder left by the last migration to the Trash, after Libris checked every file has an identical copy. */
+export async function releaseOldFolder(button, source) {
+  const ok = await confirmAction({
+    title: "Libérer l’ancien dossier ?",
+    message: `${source} sera placé dans la Corbeille, seulement si chaque fichier a une copie identique dans le nouveau dossier. Tu peux le remettre en place depuis la Corbeille.`,
+    confirmLabel: "Mettre à la corbeille",
+    danger: true,
+  });
+  if (!ok) return false;
+  try {
+    const done = await withBusy(button, "Vérification…", () => apiPost("/api/library/migrate/release"));
+    toast(done.message);
+    return true;
+  } catch (error) {
+    toast(error.message, "error");
+    return false;
+  }
+}
 
 /** Dialog to move a library root to another folder. `onDone` runs after the dialog closes if the root moved. */
 export function openMigration(root, onDone) {
@@ -83,11 +102,13 @@ export function openMigration(root, onDone) {
     moved = result.switched;
     const failed = result.failed || [];
     info.innerHTML = result.switched
-      ? `<p><span class="badge badge-success">Terminé</span> ${num(result.copied)} copiés, ${num(result.skipped)} déjà présents. Libris utilise maintenant le nouveau dossier.</p><p>L’ancien dossier est conservé : tu peux le supprimer toi-même une fois sûr du résultat.</p>`
+      ? `<p><span class="badge badge-success">Terminé</span> ${num(result.copied)} copiés, ${num(result.skipped)} déjà présents. Libris utilise maintenant le nouveau dossier.</p><p>L’ancien dossier est conservé. Une fois sûr du résultat, tu peux le libérer (Corbeille) : <button class="button button-subtle" type="button" data-migrate-release>Libérer l’ancien dossier</button></p>`
       : `<p><span class="badge badge-danger">Incomplet</span> ${escapeHtml(result.error || `${failed.length} fichier(s) en échec.`)}</p>
          ${failed.length ? `<div class="file-list">${failed.slice(0, 20).map((f) => `<div><span><strong>${escapeHtml(f.path)}</strong><small>${escapeHtml(f.message)}</small></span></div>`).join("")}</div>` : ""}
          <p>Rien n’a été supprimé et Libris utilise toujours l’ancien dossier. Tu peux relancer : les fichiers déjà copiés seront reconnus.</p>`;
     if (result.switched) toast("Bibliothèque déplacée.");
+    const release = $("[data-migrate-release]");
+    release?.addEventListener("click", async () => { if (await releaseOldFolder(release, result.source)) release.hidden = true; });
   });
 
   dialog.showModal();

@@ -96,6 +96,31 @@ pub fn update(path: &Path, action: Action) -> Result<(), String> {
     })
 }
 
+/// A copy moved on disk: its hidden flag and merges follow it.
+pub fn relocate(path: &Path, from: &Locator, to: &Locator) -> Result<(), String> {
+    let swap = |l: &mut Locator| {
+        if l == from {
+            *l = to.clone();
+        }
+    };
+    store::update_json(path, |ov: &mut Overrides| {
+        ov.hidden.iter_mut().for_each(swap);
+        for m in &mut ov.merges {
+            swap(&mut m.a);
+            swap(&mut m.b);
+        }
+        ov.hidden.dedup();
+    })
+}
+
+/// A copy gone from disk: drops every override that mentioned it.
+pub fn forget(path: &Path, gone: &Locator) -> Result<(), String> {
+    store::update_json(path, |ov: &mut Overrides| {
+        ov.hidden.retain(|l| l != gone);
+        ov.merges.retain(|m| &m.a != gone && &m.b != gone);
+    })
+}
+
 fn same_pair(m: &Merge, a: &Locator, b: &Locator) -> bool {
     (&m.a == a && &m.b == b) || (&m.a == b && &m.b == a)
 }
