@@ -395,7 +395,13 @@ fn launch(job: &Job) -> Result<(String, String), LnError> {
     ) = (in_read, out_write, err_write);
     info.attribute_list = list;
 
-    let mut args: Vec<String> = vec![job.node.to_string_lossy().into_owned(), "engine.js".into()];
+    // The container may not stat the drive root, which Node's realpath walk does: keep paths as given instead.
+    let mut args: Vec<String> = vec![
+        job.node.to_string_lossy().into_owned(),
+        "--preserve-symlinks".into(),
+        "--preserve-symlinks-main".into(),
+        "engine.js".into(),
+    ];
     args.extend(job.args.iter().map(|a| (*a).to_string()));
     let mut line = w(&command_line(&args));
     let env = env_block(&restricted_env(
@@ -523,24 +529,101 @@ fn launch(job: &Job) -> Result<(String, String), LnError> {
 }
 
 pub fn run(job: &Job) -> Result<(String, String), LnError> {
-    let (stdout, stderr) = launch(job)?;
-    if !stdout.trim().is_empty() {
-        return Ok((stdout, stderr));
-    }
-    // Node could not read its own files: grant read access to the engine and Node folders once, then retry.
+    ensure_readable(job);
+    launch(job)
+}
+
+/// Grants the container read access to the engine and Node folders once per engine folder, before the first launch.
+/// The lock is held while `icacls` runs, so parallel source checks wait for it instead of failing.
+fn ensure_readable(job: &Job) {
     static GRANTED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-    let node_dir = job.node.parent().unwrap_or(job.node);
-    let first_time = {
-        let mut granted = GRANTED.lock().unwrap_or_else(|p| p.into_inner());
-        let new = !granted.iter().any(|d| d == job.engine_dir);
-        if new {
-            granted.push(job.engine_dir.to_path_buf());
-        }
-        new
-    };
-    if first_time {
-        grant_read(&[job.engine_dir, node_dir]);
-        return launch(job);
+    let mut granted = GRANTED.lock().unwrap_or_else(|p| p.into_inner());
+    if !granted.iter().any(|d| d == job.engine_dir) {
+        grant_read(&[job.engine_dir, job.node.parent().unwrap_or(job.node)]);
+        granted.push(job.engine_dir.to_path_buf());
     }
-    Ok((stdout, stderr))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// The container really denies what it promises: run in the Windows VM with Node installed (skipped without Node).
+    #[test]
+    fn container_confines_files_processes_and_loopback() {
+        let Some(node) = super::super::sandbox::find_node() else {
+            eprintln!("Node.js absent : test d’isolation ignoré");
+            return;
+        };
+        let base = std::env::temp_dir().join(format!("libris-ln-appc-{}", std::process::id()));
+        let (engine, work, private) =
+            (base.join("engine"), base.join("work"), base.join("private"));
+        for d in [&engine, &work, &private] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(private.join("secret.txt"), "secret").unwrap();
+        std::fs::write(
+            engine.join("engine.js"),
+            r#"const fs = require('fs'), net = require('net'), cp = require('child_process');
+const [priv, work, port] = process.argv.slice(2), r = {};
+const ok = (f) => { try { f(); return true; } catch (e) { return false; } };
+r.write_work = ok(() => fs.writeFileSync(work + '\\ok.txt', 'x'));
+r.write_private = ok(() => fs.writeFileSync(priv + '\\nope.txt', 'x'));
+r.read_private = ok(() => fs.readFileSync(priv + '\\secret.txt'));
+const s = net.connect(+port, '127.0.0.1');
+let done = false;
+const fin = (v) => {
+  if (done) return;
+  done = true; r.loopback = v; s.destroy();
+  fs.writeFileSync(work + '\\result.json', JSON.stringify(r));
+  // Last: under the Job a second process must never run (CreateProcess fails or blocks until the timeout).
+  try { cp.spawnSync(process.env.ComSpec, ['/c', 'echo x > "' + work + '\\pwned.txt"'], { timeout: 5000 }); } catch (e) {}
+  process.exit(0);
+};
+s.on('connect', () => fin(true)); s.on('error', () => fin(false)); setTimeout(() => fin(false), 3000);
+"#,
+        )
+        .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        let (p, wk) = (private.to_string_lossy(), work.to_string_lossy());
+        let args = [p.as_ref(), wk.as_ref(), port.as_str()];
+        let job = Job {
+            node: &node,
+            engine_dir: &engine,
+            work_dir: &work,
+            args: &args,
+            stdin: "",
+            timeout: Duration::from_secs(20),
+        };
+        let outcome = run(&job); // may time out: a blocked CreateProcess is an acceptable refusal
+        let r: serde_json::Value = std::fs::read_to_string(work.join("result.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_else(|| panic!("no result from the engine: {outcome:?}"));
+        eprintln!("isolation : {r} ; fin : {outcome:?}");
+        assert_eq!(
+            r["write_work"], true,
+            "the work folder must be writable: {r}"
+        );
+        assert_eq!(
+            r["write_private"], false,
+            "writing outside must be denied: {r}"
+        );
+        assert_eq!(
+            r["read_private"], false,
+            "reading personal files must be denied: {r}"
+        );
+        assert_eq!(
+            r["loopback"], false,
+            "loopback (Libris itself) must be unreachable: {r}"
+        );
+        assert!(
+            !work.join("pwned.txt").exists(),
+            "the Job must refuse a second process"
+        );
+        drop(listener);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Corrigé
+
+- Light novels sous Windows : Node démarre dans l’AppContainer (il ne parcourt plus la racine du disque, que le conteneur ne peut pas lire) et les droits de lecture du moteur sont accordés avant le premier lancement, sans échec des vérifications parallèles. Confinement vérifié par un test exécuté sous Windows.
+- Redémarrage : la page attend le nouveau processus du serveur avant de se recharger.
+
 ### Ajouté
 
 - Statistiques : période réglable (30 jours, 90 jours, 1 an) avec comparaison, repères du jour, de la semaine et moyenne, répartition par œuvre (temps daté ou historique, liseuse et Tachimanga réunis), frise chronologique des œuvres lues.

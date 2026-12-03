@@ -26,7 +26,7 @@ Pour les personnes qui possèdent une liseuse Vivlio (ou toute liseuse sous KORe
 | Sujet | État |
 |---|---|
 | macOS | Plateforme principale. |
-| Windows | Détection de la liseuse (lettres D: à Z:) et dossier de données pris en charge. Light novels isolés par AppContainer, mais non essayés faute de Node dans la machine de test. Mise à la corbeille refusée hors disques fixes. Les connecteurs utilisent le `curl.exe` fourni avec Windows 10 (1803) et suivants. Essayé dans une machine virtuelle Windows 11 (ARM64, binaire x64 émulé) : lancement, interface, connecteurs, corbeille, déplacement, optimisation EPUB, envois, redémarrage, test de fumée ; l’installeur n’a pas encore été essayé. |
+| Windows | Détection de la liseuse (lettres D: à Z:) et dossier de données pris en charge. Light novels isolés par AppContainer et objet Job, essayés dans la machine virtuelle avec Node 26 (recherche, téléchargement EPUB, confinement des fichiers, de la boucle locale et des processus). Mise à la corbeille refusée hors disques fixes. Les connecteurs utilisent le `curl.exe` fourni avec Windows 10 (1803) et suivants. Essayé dans une machine virtuelle Windows 11 (ARM64, binaire x64 émulé) : lancement, interface, connecteurs, corbeille, déplacement, optimisation EPUB, envois, light novels, redémarrage, test de fumée ; l’installeur n’a pas encore été essayé. |
 | Linux | Non pris en charge (pas de détection de liseuse ni de sélecteur de dossier). |
 | Suwayomi | Pensé pour macOS (dossier de données par défaut de Suwayomi, `LIBRIS_SUWAYOMI_DATA` pour un autre). Accès réseau local et Tailnet non essayés en conditions réelles. |
 | Binaires | Non signés : voir [docs/SIGNATURE.md](docs/SIGNATURE.md) et [docs/DEPANNAGE.md](docs/DEPANNAGE.md). |
