@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost, escapeHtml } from "./api.js";
+import { exporterAnna } from "./anna-export.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
 const enabledKey = "libris-connectors";
@@ -150,7 +151,7 @@ export function initializeConnectors(root) {
   refresh().then(() => initializeAnna(root));
 }
 
-function initializeAnna(root) {
+async function initializeAnna(root) {
   const panel = root.querySelector("#anna-section");
   const toggle = root.querySelector("[data-anna-toggle]");
   const status = panel.querySelector("#anna-status");
@@ -195,4 +196,23 @@ function initializeAnna(root) {
     }
   }));
   showStatus();
+
+  // Bookmarklet: the opened page carries the cards in the hash (`#sources/anna-import=<json>`); nothing leaves the machine.
+  const bookmarklet = panel.querySelector("#anna-bookmarklet");
+  if (bookmarklet) bookmarklet.href = `javascript:(${exporterAnna.toString()})(${JSON.stringify(`${location.origin}/`)})`;
+  const marker = "#sources/anna-import=";
+  if (location.hash.startsWith(marker)) {
+    const raw = location.hash.slice(marker.length);
+    history.replaceState(null, "", "#sources");
+    try {
+      const { html } = JSON.parse(decodeURIComponent(raw));
+      const { results } = await apiPost("/api/connectors/anna/import", { html });
+      localStorage.setItem(annaKey, JSON.stringify({ date: Date.now(), query: "", results }));
+      panel.open = true;
+      toast(`${results.length} fiche${results.length > 1 ? "s" : ""} reçue${results.length > 1 ? "s" : ""} depuis le favori.`);
+      showStatus();
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  }
 }

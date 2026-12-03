@@ -58,6 +58,8 @@ impl Engine {
                 site: p.site,
                 kind: SourceKind::Chapters,
                 installed: true,
+                enabled: true,
+                check: None,
             })
             .collect()
     }
@@ -117,6 +119,17 @@ impl Engine {
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    /// Availability probe: the source's "popular" list must answer and not be empty.
+    pub fn popular(&self, id: &str) -> Result<usize> {
+        let r = self.call(id, "popular", json!({"page": 1}), Duration::from_secs(90))?;
+        match r.as_array().map_or(0, Vec::len) {
+            0 => Err(LnError::Source(
+                "Plugin cassé : la source ne renvoie aucun roman.".into(),
+            )),
+            n => Ok(n),
+        }
     }
 
     pub fn novel(&self, id: &str, path: &str) -> Result<Novel> {

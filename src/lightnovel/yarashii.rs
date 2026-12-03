@@ -27,6 +27,19 @@ pub fn source() -> Source {
         site: SITE.into(),
         kind: SourceKind::Volumes,
         installed: true,
+        enabled: true,
+        check: None,
+    }
+}
+
+/// Availability probe: the first page of the category must still list novels (one request).
+pub fn check() -> Result<usize> {
+    let dom = Dom::parse(&page(CATEGORY)?);
+    match dom.all(Some("div"), Some("td_module_wrap")).len() {
+        0 => Err(LnError::Source(
+            "Plugin cassé : la page du site n’a plus la forme attendue.".into(),
+        )),
+        n => Ok(n),
     }
 }
 

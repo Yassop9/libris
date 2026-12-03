@@ -4,7 +4,7 @@ use crate::journal::{self, Detail, Status};
 use crate::lightnovel::LightNovels;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tiny_http::{Method, Request};
 
@@ -12,9 +12,36 @@ use tiny_http::{Method, Request};
 static DOWNLOAD: Mutex<()> = Mutex::new(());
 /// Progress of the running export, read by `GET /api/lightnovels/status` so the UI can poll it.
 static PROGRESS: Mutex<Option<Value>> = Mutex::new(None);
+/// True while a "check every source" run is going on in the background.
+static CHECKING: AtomicBool = AtomicBool::new(false);
+/// Most chapters in one EPUB.
+const MAX_CHAPTERS: usize = 500;
 
 fn set_progress(value: Option<Value>) {
     *PROGRESS.lock().unwrap_or_else(|p| p.into_inner()) = value;
+}
+
+#[derive(Deserialize)]
+struct EnabledBody {
+    id: String,
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct CheckBody {
+    id: Option<String>,
+}
+
+/// Starts the check of every enabled source in the background (the UI polls `/status`).
+fn check_everything(ln: LightNovels) -> super::ApiResult {
+    if CHECKING.swap(true, Ordering::SeqCst) {
+        return Ok(json!({"checking": true}));
+    }
+    std::thread::spawn(move || {
+        ln.check_all();
+        CHECKING.store(false, Ordering::SeqCst);
+    });
+    Ok(json!({"checking": true}))
 }
 
 #[derive(Deserialize, Default)]
@@ -42,7 +69,10 @@ pub(super) fn route(
                 | "/api/lightnovels/status"
         ) | (
             Method::Post,
-            "/api/lightnovels/download" | "/api/lightnovels/plugins/update"
+            "/api/lightnovels/download"
+                | "/api/lightnovels/plugins/update"
+                | "/api/lightnovels/sources/enabled"
+                | "/api/lightnovels/sources/check"
         )
     );
     known.then(|| handle(method, path, request))
@@ -61,19 +91,46 @@ fn handle(method: &Method, path: &str, request: &mut Request) -> super::ApiResul
     let ln = engine()?;
     let fail = |e: crate::lightnovel::LnError| e.to_string();
     match (method, path) {
-        (Method::Get, "/api/lightnovels/sources") => {
-            Ok(json!({"sources": ln.sources(), "status": ln.status()}))
-        }
+        (Method::Get, "/api/lightnovels/sources") => Ok(
+            json!({"sources": ln.sources(), "status": ln.status(), "checking": CHECKING.load(Ordering::Relaxed)}),
+        ),
         (Method::Get, "/api/lightnovels/status") => {
             let progress = PROGRESS.lock().unwrap_or_else(|p| p.into_inner()).clone();
-            Ok(json!({"status": ln.status(), "progress": progress}))
+            Ok(
+                json!({"status": ln.status(), "progress": progress, "checking": CHECKING.load(Ordering::Relaxed)}),
+            )
         }
         (Method::Get, "/api/lightnovels/search") => {
+            // No source named: every enabled source answers in parallel, ranked together.
+            if param("source").is_empty() {
+                let query = param("q");
+                if query.trim().chars().count() < 2 {
+                    return Err("Tape au moins 2 lettres.".into());
+                }
+                return Ok(json!(ln.search_all(&query)));
+            }
             let results = ln.search(&param("source"), &param("q")).map_err(fail)?;
             Ok(json!({"results": results}))
         }
         (Method::Get, "/api/lightnovels/novel") => {
-            Ok(json!({"novel": ln.novel(&param("source"), &param("url")).map_err(fail)?}))
+            let (source, url) = (param("source"), param("url"));
+            let novel = ln.novel(&source, &url).map_err(fail)?;
+            Ok(json!({"novel": novel, "exported": ln.exported(&source, &url)}))
+        }
+        (Method::Post, "/api/lightnovels/sources/enabled") => {
+            let body: EnabledBody = serde_json::from_str(&super::read_body(request)?)
+                .map_err(|_| "Requête invalide.".to_string())?;
+            ln.set_enabled(&body.id, body.enabled).map_err(fail)?;
+            Ok(json!({"sources": ln.sources()}))
+        }
+        (Method::Post, "/api/lightnovels/sources/check") => {
+            let body: CheckBody = serde_json::from_str(&super::read_body(request)?)
+                .map_err(|_| "Requête invalide.".to_string())?;
+            match body.id {
+                Some(id) => ln.check_source(&id).map_err(fail)?,
+                None => return check_everything(ln),
+            };
+            Ok(json!({"sources": ln.sources(), "checking": false}))
         }
         (Method::Post, "/api/lightnovels/plugins/update") => {
             Ok(json!({"report": ln.update_plugins().map_err(fail)?, "status": ln.status()}))
@@ -106,6 +163,11 @@ fn download(ln: &LightNovels, body: &DownloadBody) -> super::ApiResult {
         .novel(&body.source, &body.url)
         .map_err(|e| e.to_string())?;
     let [first, last] = body.chapters;
+    if last >= first && last - first + 1 > MAX_CHAPTERS {
+        return Err(format!(
+            "{MAX_CHAPTERS} chapitres au maximum par EPUB : réduis la plage."
+        ));
+    }
     let outcome = ln.download(
         &novel,
         first,
