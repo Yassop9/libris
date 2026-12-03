@@ -15,12 +15,16 @@ export async function mountAppControls() {
   }
   document.querySelector("[data-restart-app]")?.addEventListener("click", async (event) => {
     if (!await confirmAction({ title: "Redémarrer Libris ?", message: "Le serveur local redémarre et la page se recharge.", confirmLabel: "Redémarrer" })) return;
+    const before = await apiGet("/api/app").then((a) => a.pid, () => null);
     try { await apiPost("/api/app/restart"); } catch (error) { return toast(error.message, "error"); }
     toast("Redémarrage…");
-    await new Promise((r) => setTimeout(r, 1200));
+    // The old server keeps answering for a moment, and a request caught during the switch can hang:
+    // wait for a new process id, each try cut short.
+    const fresh = () => fetch("/api/app", { cache: "no-store", signal: AbortSignal.timeout(2000) })
+      .then((r) => (r.ok ? r.json() : null)).then((a) => a && a.pid !== before, () => false);
     for (let i = 0; i < 60; i += 1) {
-      if (await apiGet("/api/app").then(() => true, () => false)) return location.reload();
       await new Promise((r) => setTimeout(r, 500));
+      if (await fresh()) return location.reload();
     }
     toast("Libris ne répond pas : relance-le depuis tes applications.", "error");
   });

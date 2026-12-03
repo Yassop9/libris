@@ -30,6 +30,8 @@ fn state() -> serde_json::Value {
         "auto_quit": prefs.auto_quit || app::auto_quit_forced(),
         "auto_quit_forced": app::auto_quit_forced(),
         "auto_quit_grace_seconds": app::grace_secs(),
+        // Lets the page tell the restarted server from the one still shutting down.
+        "pid": std::process::id(),
     })
 }
 
