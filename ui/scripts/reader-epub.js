@@ -1,7 +1,8 @@
 import { apiGet } from "./api.js";
 
 const SIZE_KEY = "libris.reader.epub.size";
-const STYLE = (size) => `html{font-size:${size}% !important}
+// `zoom` also scales books whose own CSS fixes sizes in px (a root font-size would not).
+const STYLE = (size) => `body{zoom:${size / 100} !important}
 body{max-width:42em;margin:0 auto !important;padding:1em 1.2em !important;line-height:1.6;background:#fbf9f4 !important;color:#222 !important}
 img,svg{max-width:100%;height:auto}
 @media (prefers-color-scheme:dark){body{background:#16181c !important;color:#ddd !important}a{color:#8ab4f8}}`;

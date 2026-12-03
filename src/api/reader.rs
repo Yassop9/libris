@@ -46,7 +46,7 @@ pub(super) fn is_binary(path: &str) -> bool {
 
 const EPUB_FILE: &str = "/api/reader/epub/file/";
 const EPUB_CSP: &str =
-    "default-src 'self' data:; script-src 'none'; object-src 'none'; frame-ancestors 'self'";
+    "default-src 'self' data:; style-src 'self' 'unsafe-inline' data:; script-src 'none'; object-src 'none'; frame-ancestors 'self'";
 
 /// `<source_id>/<book>/<inner>` of a file URL: book and source are single percent-encoded
 /// segments (so `%2F` in a book path never splits), inner is the rest, decoded per segment.
@@ -224,6 +224,10 @@ mod tests {
             .find(|h| h.field.equiv("Content-Security-Policy"))
             .map(|h| h.value.to_string())
             .unwrap();
-        assert!(csp.contains("script-src 'none'") && csp.contains("frame-ancestors 'self'"));
+        assert!(
+            csp.contains("script-src 'none'")
+                && !csp.contains("script-src 'unsafe")
+                && csp.contains("frame-ancestors 'self'")
+        );
     }
 }
