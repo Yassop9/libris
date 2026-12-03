@@ -2,10 +2,15 @@ import { apiDelete, apiGet, apiPost, apiPostBytes, coverMarkup, escapeHtml, form
 import { metricCard } from "./components.js";
 import { renderIcons } from "./icons.js";
 import { toast, withBusy } from "./ui-kit.js";
+import { mountTachimangaSettings } from "./tachimanga-settings.js";
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
 const VIEWS = [["koreader", "Liseuse (KOReader)"], ["tachimanga", "Tachimanga"], ["global", "Vue globale"]];
+
+// Display choices that survive a redraw of one card.
+const ui = { period: 30, offset: 0, metric: "seconds", worksMode: "dated", worksAll: false, timelineSort: "recent", timelineAll: false };
+let ctx = { view: "koreader", koreader: null, tachimanga: null, covers: new Map() };
 
 let calendar = { page: 0, selected: null, insights: null, details: null };
 
@@ -34,9 +39,10 @@ export async function initializeStatistics() {
     calendar = { page: 0, selected: null, insights: null, details: null };
     try {
       let html;
+      ctx = { view, koreader: await loadKoreader(), tachimanga: view === "koreader" ? null : await loadTachimanga().catch(() => ({ imported: false })), covers: await loadCovers() };
       if (view === "koreader") {
-        const data = await loadKoreader();
-        html = data.available ? render(data, await loadCovers()) : `<div class="empty-state"><strong>Statistiques indisponibles</strong><p>${escapeHtml(data.message || "Branche la liseuse pour lire tes statistiques KOReader.")}</p><button class="button" type="button" data-stats-retry>Réessayer</button></div>`;
+        const data = ctx.koreader;
+        html = data.available ? render(data, ctx.covers) : `<div class="empty-state"><strong>Statistiques indisponibles</strong><p>${escapeHtml(data.message || "Branche la liseuse pour lire tes statistiques KOReader.")}</p><button class="button" type="button" data-stats-retry>Réessayer</button></div>`;
       } else if (view === "tachimanga") {
         html = renderTachimanga(await loadTachimanga(), await loadKoreader());
       } else {
@@ -45,6 +51,8 @@ export async function initializeStatistics() {
       if (current === view && panel.isConnected) {
         panel.innerHTML = html;
         renderIcons(panel);
+        const settings = panel.querySelector("[data-tm-settings]");
+        if (settings) mountTachimangaSettings(settings, { onChange: async () => { koreader = null; await loadTachimanga(true); await show(); } });
       }
     } catch (error) {
       tachimanga = null;
@@ -73,6 +81,19 @@ export async function initializeStatistics() {
       tachimanga = null;
       return show();
     }
+    const redraw = (card, html) => { panel.querySelector(`[data-card="${card}"]`).innerHTML = html; renderIcons(panel); };
+    const period = event.target.closest("[data-period]");
+    if (period) { ui.period = Number(period.dataset.period); ui.offset = 0; return redraw("activity", activityInner()); }
+    const navPeriod = event.target.closest("[data-period-nav]");
+    if (navPeriod) { ui.offset = Math.max(0, ui.offset + Number(navPeriod.dataset.periodNav)); return redraw("activity", activityInner()); }
+    const metricChoice = event.target.closest("[data-metric]");
+    if (metricChoice) { ui.metric = metricChoice.dataset.metric; return redraw("activity", activityInner()); }
+    const worksMode = event.target.closest("[data-works-mode]");
+    if (worksMode) { ui.worksMode = worksMode.dataset.worksMode; return redraw("works", worksInner()); }
+    if (event.target.closest("[data-works-all]")) { ui.worksAll = !ui.worksAll; return redraw("works", worksInner()); }
+    const sort = event.target.closest("[data-timeline-sort]");
+    if (sort) { ui.timelineSort = sort.dataset.timelineSort; return redraw("timeline", timelineInner()); }
+    if (event.target.closest("[data-timeline-all]")) { ui.timelineAll = !ui.timelineAll; return redraw("timeline", timelineInner()); }
     if (event.target.closest("[data-tm-file]")) return root.querySelector("[data-tm-input]").click();
     const link = event.target.closest("[data-tm-link]");
     if (link) return changeLink(link, () => apiPost("/api/tachimanga/link", { work_id: link.dataset.work, item_id: link.dataset.item || null }));
@@ -137,10 +158,15 @@ function dayItems(data) {
 }
 
 function renderTachimanga(data, stats) {
+  const settings = `<article class="chart-card"><div class="section-heading"><div><h2>Réglages Tachimanga</h2><p>Activation et dossier de sauvegardes surveillé</p></div></div><div class="tm-settings" data-tm-settings></div></article>`;
+  if (data.active === false) {
+    return `<div class="empty-state"><strong>Tachimanga est désactivé</strong><p>Son historique reste gardé mais n’apparaît pas dans les statistiques. Réactive-le ci-dessous.</p></div>${settings}`;
+  }
   if (!data.imported) {
-    return `<div class="empty-state"><strong>Aucune sauvegarde Tachimanga importée</strong><p>Importe une sauvegarde .tmb pour voir ton temps de lecture de mangas.</p>${importButton()}</div>`;
+    return `<div class="empty-state"><strong>Aucune sauvegarde Tachimanga importée</strong><p>Importe une sauvegarde .tmb, ou choisis le dossier où Tachimanga les enregistre.</p>${importButton()}</div>${settings}`;
   }
   const days = dayItems(data);
+  const since = data.by_day.length ? `Suivi quotidien depuis le ${formatDate(data.by_day[data.by_day.length - 1].day)} : un total par jour et par œuvre (ni heure, ni page, ni session).` : "";
   return `
     <section class="metric-grid">
       ${metric("Temps de lecture", formatDuration(data.total_seconds), `${formatNumber(days.length)} jours avec lecture`)}
@@ -149,16 +175,17 @@ function renderTachimanga(data, stats) {
       <article class="metric-card">${importButton()}<span class="metric-foot">Les sauvegardes déjà importées sont ignorées.</span></article>
     </section>
     <section class="dashboard-bottom stats-layout">
-      <article class="chart-card">
-        ${heading("Temps de lecture", "Tachimanga · par jour · 30 derniers jours")}
-        ${bars(lastDays(days, 30), (day, index) => (index % 5 === 4 ? Number(day.date.slice(8)) : ""))}
-        <p class="chart-note">Les jours sont ceux enregistrés par Tachimanga, dans le fuseau de l’iPhone.</p>
-      </article>
       <article class="chart-card tm-works">
         ${heading("Œuvres lues", "Temps, chapitres et œuvre correspondante dans ta bibliothèque")}
         <div class="file-list">${data.works.slice(0, 100).map((work) => workRow(work, data.items)).join("")}</div>
       </article>
     </section>
+    ${recentTiles(dailyMap())}
+    <p class="chart-note">${escapeHtml(since)}</p>
+    <article class="chart-card" data-card="activity">${activityInner()}</article>
+    <article class="chart-card" data-card="timeline">${timelineInner()}</article>
+    <article class="chart-card" data-card="works">${worksInner()}</article>
+    ${settings}
     ${insightsBlock(stats.insights?.tachimanga, { kind: "tachimanga", tmDays: stats.tachimanga_days || [], topWork: data.works[0] && { title: data.works[0].title, seconds: data.works[0].seconds } })}`;
 }
 
@@ -173,7 +200,9 @@ function workRow(work, items) {
     state = `<span>Peut-être : ${libraryLink(match.item_title)}</span> <button class="filter-chip" type="button" data-tm-link ${attrs} data-item="${escapeHtml(match.item_id)}">Associer</button> <button class="filter-chip" type="button" data-tm-link ${attrs}>Ce n’est pas la même œuvre</button>`;
   }
   const choose = `<select data-tm-select="${escapeHtml(work.work_id)}" aria-label="Associer ${escapeHtml(work.title)} à une œuvre de la bibliothèque"><option value="">Associer à…</option>${items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.title)}</option>`).join("")}</select>`;
-  return `<div><span><strong>${escapeHtml(work.title)}</strong><small>${state}</small>${choose}</span><span class="file-size">${formatDuration(work.seconds)} · ${formatNumber(work.chapters_read)} ch.</span></div>`;
+  const coverUrl = match && match.kind !== "suggestion" ? ctx.covers.get(match.item_id)?.cover_url : null;
+  const cover = coverMarkup({ title: work.title, cover_url: coverUrl || (work.has_cover ? `/api/tachimanga/cover?work=${encodeURIComponent(work.work_id)}` : null) });
+  return `<div><span class="recent-cover" aria-hidden="true">${cover}</span><span><strong>${escapeHtml(work.title)}</strong><small>${state}</small>${choose}</span><span class="file-size">${formatDuration(work.seconds)} · ${formatNumber(work.chapters_read)} ch.</span></div>`;
 }
 
 function renderGlobal(koreader, tachimanga) {
@@ -183,11 +212,6 @@ function renderGlobal(koreader, tachimanga) {
   const koTotal = koreader.available ? koreader.stats.total_seconds : 0;
   const ko = new Map((koreader.available ? koreader.stats.days : []).map((day) => [day.date, day.seconds]));
   const tm = new Map(dayItems(tachimanga).map((day) => [day.date, day.seconds]));
-  // Separate apps, so the two durations add up without overlap.
-  const combined = lastDays([], 30).map(({ date }) => {
-    const [a, b] = [ko.get(date) || 0, tm.get(date) || 0];
-    return { date: `${date} · KOReader ${formatDuration(a)} · Tachimanga ${formatDuration(b)}`, day: date, seconds: a + b };
-  });
   return `
     <section class="metric-grid">
       ${metric("Temps total", formatDuration(koTotal + (tachimanga.total_seconds || 0)), "KOReader + Tachimanga")}
@@ -200,11 +224,10 @@ function renderGlobal(koreader, tachimanga) {
       ${shareRow("KOReader", koTotal, koTotal + (tachimanga.total_seconds || 0))}
       ${shareRow("Tachimanga", tachimanga.total_seconds || 0, koTotal + (tachimanga.total_seconds || 0))}
     </article>
-    <article class="chart-card">
-      ${heading("Temps de lecture combiné", "KOReader + Tachimanga · par jour · 30 derniers jours")}
-      ${bars(combined, (day, index) => (index % 5 === 4 ? Number(day.day.slice(8)) : ""))}
-      <p class="chart-note">Survole une barre pour voir la part de chaque source. Les jours KOReader sont en heure locale du Mac ; ceux de Tachimanga sont ceux de l’iPhone, donc un jour peut différer autour de minuit.</p>
-    </article>
+    ${recentTiles(dailyMap())}
+    <article class="chart-card" data-card="activity">${activityInner()}</article>
+    <article class="chart-card" data-card="timeline">${timelineInner()}</article>
+    <article class="chart-card" data-card="works">${worksInner()}</article>
     ${insightsBlock(koreader.insights?.global, { kind: "global", stats: koreader.available ? koreader.stats : null, tmDays: koreader.tachimanga_days || [], topWork: topOf(koreader, tachimanga) })}`;
 }
 
@@ -220,16 +243,14 @@ function render(data, covers) {
       ${metric("Sessions", formatNumber(sessions.count), `≈ ${formatDuration(sessions.average_seconds)} en moyenne`)}
     </section>
     <section class="dashboard-bottom stats-layout">
-      <article class="chart-card">
-        ${heading("Temps de lecture", "Par jour · 30 derniers jours")}
-        ${bars(lastDays(stats.days, 30), (day, index) => (index % 5 === 4 ? Number(day.date.slice(8)) : ""))}
-        <p class="chart-note">${bestDay ? `Meilleur jour : ${escapeHtml(formatDate(bestDay.date))} · ${formatDuration(bestDay.seconds)} · ${formatNumber(bestDay.pages)} pages. ` : ""}Session la plus longue : ${formatDuration(sessions.longest_seconds)}.</p>
-      </article>
+      <article class="chart-card" data-card="activity">${activityInner()}</article>
       <article class="chart-card">
         ${heading("Livres les plus lus", "Temps et pages enregistrés")}
         <div class="file-list">${books.length ? books.slice(0, 10).map((book) => bookRow(book, covers.get(book.work_id))).join("") : `<div class="empty-state">Aucun livre suivi dans la base.</div>`}</div>
       </article>
     </section>
+    ${recentTiles(dailyMap())}
+    <article class="chart-card" data-card="works">${worksInner()}</article>
     <section class="dashboard-bottom">
       <article class="chart-card">
         ${heading("Records", "Tes meilleurs moments de lecture")}
@@ -255,11 +276,11 @@ function heading(title, subtitle) {
   return `<div class="section-heading"><div><h2>${title}</h2><p>${subtitle}</p></div></div>`;
 }
 
-function bars(items, label) {
+function bars(items, label, format = formatDuration) {
   const max = Math.max(1, ...items.map((item) => item.seconds));
   if (!items.some((item) => item.seconds)) return `<div class="empty-state">Aucune activité enregistrée.</div>`;
   return `<div class="bar-chart" role="img" aria-label="Temps de lecture">${items
-    .map((item, index) => `<span title="${escapeHtml(item.date)} · ${formatDuration(item.seconds)}" style="--bar:${item.seconds ? Math.max(3, (item.seconds / max) * 100) : 0}%"><i>${escapeHtml(String(label(item, index)))}</i></span>`)
+    .map((item, index) => `<span title="${escapeHtml(item.date)} · ${escapeHtml(format(item.seconds))}" style="--bar:${item.seconds ? Math.max(3, (item.seconds / max) * 100) : 0}%"><i>${escapeHtml(String(label(item, index)))}</i></span>`)
     .join("")}</div>`;
 }
 
@@ -525,4 +546,161 @@ function cumulativeCard(insights, kind) {
       <text class="chart-axis" x="0" y="${height + 15}">${escapeHtml(shortDate(insights.first_day))}</text>
       <text class="chart-axis" x="${width}" y="${height + 15}" text-anchor="end">aujourd’hui</text>
     </svg>`;
+}
+
+
+// ---- Recent figures, activity chart, timeline and per-work breakdown ----
+
+const pad = (n) => String(n).padStart(2, "0");
+const isoOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const addDays = (iso, n) => {
+  const date = new Date(`${iso}T12:00:00`);
+  date.setDate(date.getDate() + n);
+  return isoOf(date);
+};
+
+/** date -> { seconds, pages } for the current view. */
+function dailyMap() {
+  const map = new Map();
+  const add = (date, seconds, pages = 0) => {
+    const old = map.get(date) || { seconds: 0, pages: 0 };
+    map.set(date, { seconds: old.seconds + seconds, pages: old.pages + pages });
+  };
+  if (ctx.view !== "tachimanga" && ctx.koreader?.available) ctx.koreader.stats.days.forEach((d) => add(d.date, d.seconds, d.pages));
+  if (ctx.view !== "koreader" && ctx.tachimanga?.imported) dayItems(ctx.tachimanga).forEach((d) => add(d.date, d.seconds));
+  return map;
+}
+
+const sumRange = (map, from, to, key = "seconds") => {
+  let total = 0;
+  for (let day = from; day <= to; day = addDays(day, 1)) total += map.get(day)?.[key] || 0;
+  return total;
+};
+
+function deltaText(current, previous, label) {
+  if (!current && !previous) return "";
+  if (!previous) return `nouveau (rien ${label})`;
+  const pct = Math.round(((current - previous) / previous) * 100);
+  return `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)} % ${label}`;
+}
+
+function recentTiles(map) {
+  const today = isoOf(new Date());
+  const monday = addDays(today, -((new Date(`${today}T12:00:00`).getDay() + 6) % 7));
+  const day = sumRange(map, today, today);
+  const week = sumRange(map, monday, today);
+  const avg = sumRange(map, addDays(today, -29), today) / 30;
+  const tiles = [
+    ["Aujourd’hui", formatDuration(day), deltaText(day, sumRange(map, addDays(today, -1), addDays(today, -1)), "vs hier")],
+    ["Cette semaine", formatDuration(week), deltaText(week, sumRange(map, addDays(monday, -7), addDays(today, -7)), "vs la semaine dernière au même jour")],
+    ["Moyenne par jour", formatDuration(avg), `sur 30 jours · ${deltaText(avg, sumRange(map, addDays(today, -59), addDays(today, -30)) / 30, "vs les 30 jours d’avant")}`],
+  ];
+  return `<section class="metric-grid">${tiles.map(([label, value, detail]) => metric(label, value, detail)).join("")}</section>`;
+}
+
+/** Bars over a chosen period (30 days, 90 days, one year), by day or by week, with the change against the previous period. */
+function activityInner() {
+  const map = dailyMap();
+  const koreaderOnly = ctx.view === "koreader";
+  const metricKey = koreaderOnly ? ui.metric : "seconds";
+  const today = isoOf(new Date());
+  const end = addDays(today, -ui.offset * ui.period);
+  const start = addDays(end, 1 - ui.period);
+  const weekly = ui.period > 31;
+  const items = [];
+  for (let day = start; day <= end; ) {
+    const length = weekly ? Math.min(7, ui.period - items.length * 7) : 1;
+    const last = addDays(day, length - 1);
+    items.push({ date: length > 1 ? `${day} → ${last}` : day, from: day, seconds: sumRange(map, day, last), pages: sumRange(map, day, last, "pages") });
+    day = addDays(last, 1);
+  }
+  const total = items.reduce((sum, item) => sum + item[metricKey], 0);
+  const previous = sumRange(map, addDays(start, -ui.period), addDays(start, -1), metricKey);
+  let lastMonth = "";
+  const label = (item) => {
+    const month = item.from.slice(0, 7);
+    if (weekly) {
+      const first = month !== lastMonth;
+      lastMonth = month;
+      return first ? new Date(`${item.from}T12:00:00`).toLocaleDateString("fr-FR", { month: "short" }) : "";
+    }
+    return Number(item.from.slice(8)) % 5 === 0 ? Number(item.from.slice(8)) : "";
+  };
+  const amount = (value) => (metricKey === "pages" ? `${formatNumber(value)} pages` : formatDuration(value));
+  const chips = [[30, "30 jours"], [90, "90 jours"], [365, "1 an"]].map(([n, text]) => `<button class="filter-chip${ui.period === n ? " active" : ""}" type="button" data-period="${n}" aria-pressed="${ui.period === n}">${text}</button>`).join("");
+  const metrics = koreaderOnly ? [["seconds", "Temps"], ["pages", "Pages"]].map(([k, text]) => `<button class="filter-chip${ui.metric === k ? " active" : ""}" type="button" data-metric="${k}" aria-pressed="${ui.metric === k}">${text}</button>`).join("") : "";
+  const nav = `<button class="filter-chip" type="button" data-period-nav="1" aria-label="Période précédente">‹</button><button class="filter-chip" type="button" data-period-nav="-1" aria-label="Période suivante" ${ui.offset ? "" : "disabled"}>›</button>`;
+  return `<div class="section-heading stats-heading"><div><h2>${metricKey === "pages" ? "Pages lues" : "Temps de lecture"}</h2><p>${weekly ? "Par semaine" : "Par jour"} · du ${escapeHtml(shortDate(start))} au ${escapeHtml(shortDate(end))} · ${amount(total)} ${escapeHtml(deltaText(total, previous, "vs période précédente"))}</p></div><div class="stats-nav">${metrics}${chips}${nav}</div></div>
+    ${bars(items.map((i) => ({ ...i, seconds: i[metricKey] })), (item) => label(item), amount)}
+    <p class="chart-note">Les jours sans lecture restent vides.${ctx.view === "global" ? " Liseuse et Tachimanga sont additionnées." : ""}</p>`;
+}
+
+const workCover = (line) => coverMarkup({ title: line.name, cover_url: (line.item_id && ctx.covers.get(line.item_id)?.cover_url) || (line.cover_work ? `/api/tachimanga/cover?work=${encodeURIComponent(line.cover_work)}` : null) });
+
+/** One row per work, reader and Tachimanga merged when linked to the same library item. */
+function worksInner() {
+  const breakdown = ctx.koreader?.works;
+  if (!breakdown) return `${heading("Répartition par œuvre", "Indisponible : statistiques non chargées")}`;
+  const view = ctx.view;
+  const history = ui.worksMode === "history" && view !== "koreader";
+  const value = (line) => (history ? (view === "tachimanga" ? line.tachimanga_cumulative : line.history) : view === "koreader" ? line.koreader : view === "tachimanga" ? line.tachimanga : line.seconds);
+  const lines = breakdown.works.filter((line) => value(line) > 0).sort((a, b) => value(b) - value(a));
+  const total = Math.max(1, lines.reduce((sum, line) => sum + value(line), 0));
+  const shown = ui.worksAll ? lines : lines.slice(0, 8);
+  const hasCumulative = view !== "koreader" && lines.some((line) => line.tachimanga_cumulative);
+  const modes = hasCumulative ? [["dated", "Temps daté"], ["history", "Temps historique"]].map(([k, text]) => `<button class="filter-chip${(history ? "history" : "dated") === k ? " active" : ""}" type="button" data-works-mode="${k}" aria-pressed="${(history ? "history" : "dated") === k}">${text}</button>`).join("") : "";
+  const subtitle = history ? "Part du temps historique (liseuse + cumul Tachimanga, avec ou sans date)" : "Part du temps daté jour par jour";
+  if (!lines.length) return `${heading("Répartition par œuvre", "Aucune lecture")}`;
+  const rows = shown.map((line) => {
+    const share = Math.round((value(line) / total) * 100);
+    const name = line.item_id ? `<a class="text-link" href="#library/${encodeURIComponent(line.item_id)}">${escapeHtml(line.name)}</a>` : escapeHtml(line.name);
+    const badges = view === "global" ? `${line.koreader ? `<span class="badge badge-muted">Liseuse</span> ` : ""}${line.tachimanga || line.tachimanga_cumulative ? `<span class="badge badge-muted">Tachimanga</span>` : ""}` : "";
+    const undated = history && line.undated > 60 ? ` · dont ${formatDuration(line.undated)} sans date` : "";
+    const detail = [line.books ? `${line.books} livre(s) ou chapitre(s)` : "", line.pages ? `${formatNumber(line.pages)} pages` : ""].filter(Boolean).join(" · ");
+    return `<li class="works-row"><span class="recent-cover" aria-hidden="true">${workCover(line)}</span><span class="works-name"><strong>${name}</strong> ${badges}<small>${escapeHtml(detail)}</small></span><span class="book-progress" role="progressbar" aria-label="${escapeHtml(line.name)}" aria-valuenow="${share}" aria-valuemin="0" aria-valuemax="100"><i style="width:${share}%"></i></span><span class="file-size">${formatDuration(value(line))}${escapeHtml(undated)} · ${share} %</span></li>`;
+  }).join("");
+  const more = lines.length > 8 ? `<button class="filter-chip" type="button" data-works-all>${ui.worksAll ? "Réduire" : `Afficher les ${lines.length} œuvres`}</button>` : "";
+  return `<div class="section-heading stats-heading"><div><h2>Répartition par œuvre</h2><p>${lines.length} œuvre(s) · ${subtitle}</p></div><div class="stats-nav">${modes}</div></div><ul class="works-list">${rows}</ul>${more}`;
+}
+
+/** Periods in which each Tachimanga work was read, on one time scale (works linked to one library item are one line). */
+function timelineInner() {
+  const data = ctx.tachimanga;
+  if (!data?.imported) return "";
+  const groups = new Map();
+  for (const work of data.works) {
+    const match = work.match && work.match.kind !== "suggestion" ? work.match : null;
+    const key = match ? match.item_id : work.work_id;
+    const group = groups.get(key) || { name: match?.item_title || work.title, item_id: match?.item_id || null, cover_work: null, seconds: 0, dates: new Set() };
+    group.seconds += work.seconds;
+    work.dates.forEach((d) => group.dates.add(d));
+    if (work.has_cover && !group.cover_work) group.cover_work = work.work_id;
+    groups.set(key, group);
+  }
+  const all = [...groups.values()].filter((g) => g.dates.size).map((g) => {
+    const dates = [...g.dates].sort();
+    return { ...g, dates, first: dates[0], last: dates[dates.length - 1] };
+  });
+  if (!all.length) return "";
+  all.sort((a, b) => (ui.timelineSort === "chrono" ? a.first.localeCompare(b.first) : b.last.localeCompare(a.last)));
+  const today = isoOf(new Date());
+  const origin = all.reduce((min, g) => (g.first < min ? g.first : min), today);
+  const span = Math.max(1, (new Date(`${today}T12:00:00`) - new Date(`${origin}T12:00:00`)) / 864e5);
+  const W = 1000;
+  const x = (iso) => (((new Date(`${iso}T12:00:00`) - new Date(`${origin}T12:00:00`)) / 864e5) / span) * W;
+  const years = [];
+  for (let year = Number(origin.slice(0, 4)) + 1; year <= Number(today.slice(0, 4)); year += 1) years.push(year);
+  const dot = Math.max(2, W / span);
+  const rows = (ui.timelineAll ? all : all.slice(0, 15)).map((g) => {
+    const range = g.first === g.last ? shortDate(g.first) : `${shortDate(g.first)} → ${shortDate(g.last)}`;
+    const aria = `Lu du ${formatDate(g.first)} au ${formatDate(g.last)}, ${g.dates.length} jour${g.dates.length > 1 ? "s" : ""} de lecture`;
+    const name = g.item_id ? `<a class="text-link" href="#library/${encodeURIComponent(g.item_id)}">${escapeHtml(g.name)}</a>` : escapeHtml(g.name);
+    return `<li class="timeline-row" title="${escapeHtml(`${g.name} · ${formatDuration(g.seconds)} daté`)}"><span class="recent-cover" aria-hidden="true">${workCover(g)}</span><span class="timeline-name">${name}</span>
+      <svg viewBox="0 0 ${W} 16" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(aria)}"><line class="chart-base" x1="0" x2="${W}" y1="8" y2="8"/><line class="timeline-span" x1="${x(g.first)}" x2="${x(g.last) + dot}" y1="8" y2="8"/>${g.dates.map((d) => `<rect class="timeline-dot" x="${x(d)}" y="3" width="${dot}" height="10"/>`).join("")}</svg>
+      <small class="timeline-dates">${escapeHtml(range)} · ${g.dates.length} j</small></li>`;
+  }).join("");
+  const axis = `<li class="timeline-row timeline-axis" aria-hidden="true"><span></span><span></span><svg viewBox="0 0 ${W} 16" preserveAspectRatio="none">${years.map((y) => `<line class="chart-base" x1="${x(`${y}-01-01`)}" x2="${x(`${y}-01-01`)}" y1="0" y2="16"/>`).join("")}</svg><small>${years.join(" · ")}</small></li>`;
+  const sorts = [["recent", "Plus récentes"], ["chrono", "Ordre chronologique"]].map(([k, text]) => `<button class="filter-chip${ui.timelineSort === k ? " active" : ""}" type="button" data-timeline-sort="${k}" aria-pressed="${ui.timelineSort === k}">${text}</button>`).join("");
+  const more = all.length > 15 ? `<button class="filter-chip" type="button" data-timeline-all>${ui.timelineAll ? "Réduire" : `Afficher les ${all.length} œuvres`}</button>` : "";
+  return `<div class="section-heading stats-heading"><div><h2>Frise des œuvres</h2><p>${all.length} œuvre(s) · un trait par jour de lecture · du ${escapeHtml(shortDate(origin))} à aujourd’hui</p></div><div class="stats-nav">${sorts}</div></div><ol class="timeline">${axis}${rows}</ol>${more}`;
 }

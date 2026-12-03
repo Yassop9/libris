@@ -126,6 +126,17 @@ fn host_of(url: &str) -> String {
 }
 
 pub fn get(url: &str, max: u64, timeout_s: u32, accept: &str) -> Result<Vec<u8>, String> {
+    get_with_referer(url, max, timeout_s, accept, None)
+}
+
+/// Same checks as `get`, with a `Referer` header (some image hosts refuse requests without one).
+pub fn get_with_referer(
+    url: &str,
+    max: u64,
+    timeout_s: u32,
+    accept: &str,
+    referer: Option<&str>,
+) -> Result<Vec<u8>, String> {
     let mut url = url.to_string();
     for _ in 0..MAX_HOPS {
         if !url_allowed(&url) {
@@ -157,7 +168,9 @@ pub fn get(url: &str, max: u64, timeout_s: u32, accept: &str) -> Result<Vec<u8>,
                 "-H",
                 &format!("Accept: {accept}"),
             ])
-            .args(["-w", "%{stderr}%{http_code} %{redirect_url}", "--url", &url])
+            .args(["-w", "%{stderr}%{http_code} %{redirect_url}"])
+            .args(referer.map_or_else(Vec::new, |r| vec!["-e", r]))
+            .args(["--url", &url])
             .env_clear()
             .envs(crate::platform::essential_env())
             .stdin(Stdio::null())

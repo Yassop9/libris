@@ -1,3 +1,4 @@
+pub mod breakdown;
 pub mod history;
 pub mod insights;
 pub mod koreader;

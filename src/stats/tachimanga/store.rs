@@ -15,6 +15,32 @@ struct Store {
     days: BTreeMap<String, BTreeMap<String, u64>>,
     #[serde(default)]
     links: UserLinks,
+    #[serde(default)]
+    settings: Settings,
+}
+
+/// Tachimanga options kept with its data (so they travel in backups).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    /// Off: the history stays on disk but is left out of the statistics.
+    #[serde(default = "enabled")]
+    pub active: bool,
+    /// Folder watched for `.tmb` backups (iCloud, a synced folder…).
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            active: true,
+            folder: None,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -49,9 +75,14 @@ pub struct WorkTotal {
     pub seconds: u64,
     pub days: usize,
     pub chapters_read: u32,
+    /// Days with reading, oldest first (feeds the timeline).
+    pub dates: Vec<String>,
+    /// The app's own cumulative total (dated or not): never added to `seconds`.
+    pub cumulative_seconds: u64,
+    pub has_cover: bool,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
 pub struct Summary {
     pub total_seconds: u64,
     pub by_day: Vec<DayTotal>,
@@ -97,10 +128,16 @@ pub fn import(store_path: &Path, backup: &Backup, checksum: &str) -> Result<Impo
             Some(old) if old.from > backup.created_at => continue,
             Some(_) => {}
         }
-        let stored = StoredWork {
+        let mut stored = StoredWork {
             work: work.clone(),
             from: backup.created_at,
         };
+        if stored.work.cover_url.is_none() {
+            stored.work.cover_url = store
+                .works
+                .get(&work.id)
+                .and_then(|o| o.work.cover_url.clone());
+        }
         store.works.insert(work.id.clone(), stored);
     }
     for reading in &backup.days {
@@ -155,6 +192,8 @@ pub fn import_legacy(store_path: &Path, legacy: &Path) -> Result<usize, String> 
         chapitres_lus: u32,
         #[serde(default)]
         secondes_total: u64,
+        #[serde(default)]
+        couverture_url: Option<String>,
     }
     let bytes =
         fs::read(legacy).map_err(|e| format!("Lecture de l'ancien historique impossible : {e}"))?;
@@ -164,6 +203,14 @@ pub fn import_legacy(store_path: &Path, legacy: &Path) -> Result<usize, String> 
     let mut changed = 0;
     let mut dirty = false;
     for (id, work) in old.oeuvres {
+        let cover = work.couverture_url.filter(|u| u.starts_with("https://"));
+        if let Some(known) = store.works.get_mut(&id) {
+            if known.work.cover_url.is_none() && cover.is_some() {
+                known.work.cover_url = cover;
+                dirty = true;
+            }
+            continue;
+        }
         if let std::collections::btree_map::Entry::Vacant(slot) = store.works.entry(id.clone()) {
             dirty = true;
             let work = Work {
@@ -175,6 +222,7 @@ pub fn import_legacy(store_path: &Path, legacy: &Path) -> Result<usize, String> 
                 anilist_id: None,
                 mal_id: None,
                 chapters_read: work.chapitres_lus,
+                cover_url: cover,
                 total_seconds: work.secondes_total,
             };
             // from = 0: any real backup imported later replaces this metadata.
@@ -201,6 +249,36 @@ pub fn import_legacy(store_path: &Path, legacy: &Path) -> Result<usize, String> 
         save(store_path, &store)?;
     }
     Ok(changed)
+}
+
+pub fn is_imported(store_path: &Path, checksum: &str) -> Result<bool, String> {
+    Ok(load(store_path)?.imported.contains_key(checksum))
+}
+
+/// Creation time of the newest backup imported so far.
+pub fn latest_backup(store_path: &Path) -> Result<Option<i64>, String> {
+    Ok(load(store_path)?.imported.values().copied().max())
+}
+
+pub fn settings(store_path: &Path) -> Result<Settings, String> {
+    Ok(load(store_path)?.settings)
+}
+
+/// `folder`: `Some(None)` clears it.
+pub fn set_settings(
+    store_path: &Path,
+    active: Option<bool>,
+    folder: Option<Option<String>>,
+) -> Result<Settings, String> {
+    let mut store = load(store_path)?;
+    if let Some(active) = active {
+        store.settings.active = active;
+    }
+    if let Some(folder) = folder {
+        store.settings.folder = folder;
+    }
+    save(store_path, &store)?;
+    Ok(store.settings)
 }
 
 pub fn set_link(
@@ -259,6 +337,9 @@ pub fn summary(store_path: &Path) -> Result<Summary, String> {
             seconds: days.values().sum(),
             days: days.len(),
             chapters_read: stored.map_or(0, |s| s.work.chapters_read),
+            dates: days.keys().cloned().collect(),
+            cumulative_seconds: stored.map_or(0, |s| s.work.total_seconds),
+            has_cover: stored.is_some_and(|s| s.work.cover_url.is_some()),
         });
     }
     by_work.sort_by(|a, b| {

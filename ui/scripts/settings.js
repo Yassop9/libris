@@ -7,6 +7,7 @@ import { openMigration, releaseOldFolder } from "./migration.js";
 import { openFolder } from "./library-files.js";
 import { mountEpubBackups, mountOptimSettings } from "./epub-optim.js";
 import { mountAppControls } from "./app-settings.js";
+import { mountTachimangaSettings } from "./tachimanga-settings.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
@@ -101,6 +102,8 @@ export async function initializeSettings() {
   });
 
   mountBackups();
+  const tachimangaPanel = document.querySelector("#tachimanga-settings-panel");
+  if (tachimangaPanel) mountTachimangaSettings(tachimangaPanel);
   const known = document.querySelector("#known-folders");
   apiGet("/api/system/folders").then(({ folders }) => {
     known.innerHTML = folders.map((f) => `<div><span class="file-type" data-icon="folder" aria-hidden="true"></span><span><strong>${escapeHtml(f.label)}</strong><small>${escapeHtml(f.path)}</small></span><button class="button button-subtle" type="button" data-open-folder="${escapeHtml(f.id)}">Ouvrir</button></div>`).join("");
@@ -144,7 +147,7 @@ async function mountBackups() {
         ? backups.map((b) => {
             const files = Object.values(b.files);
             const size = formatSize(files.reduce((sum, f) => sum + f.size, 0));
-            return `<div data-backup="${escapeHtml(b.id)}"><span><strong>${escapeHtml(REASONS[b.reason] || b.reason)} · ${escapeHtml(new Date(b.created * 1000).toLocaleString("fr-FR"))}</strong><small>${files.length} fichier${files.length > 1 ? "s" : ""} · ${escapeHtml(size)}</small></span><button class="button button-subtle" type="button" data-verify-backup>Vérifier</button><button class="button button-subtle" type="button" data-restore-backup>Restaurer</button></div>`;
+            return `<div data-backup="${escapeHtml(b.id)}"><span><strong>${escapeHtml(REASONS[b.reason] || b.reason)} · ${escapeHtml(new Date(b.created * 1000).toLocaleString("fr-FR"))}</strong><small>${files.length} fichier${files.length > 1 ? "s" : ""} · ${escapeHtml(size)}</small></span><button class="button button-subtle" type="button" data-verify-backup>Vérifier</button><button class="button button-subtle" type="button" data-restore-backup>Restaurer</button><button class="button button-subtle" type="button" data-restore-missing>Restaurer les manquants</button></div>`;
           }).join("")
         : `<div><small>Aucune sauvegarde pour l’instant.</small></div>`;
     } catch (error) {
@@ -161,17 +164,25 @@ async function mountBackups() {
     }
   }));
   list.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-verify-backup], [data-restore-backup]");
+    const button = event.target.closest("[data-verify-backup], [data-restore-backup], [data-restore-missing]");
     if (!button) return;
+    const onlyMissing = button.hasAttribute("data-restore-missing");
     const id = button.closest("[data-backup]").dataset.backup;
     try {
       if (button.hasAttribute("data-verify-backup")) {
         await withBusy(button, "Vérification…", () => apiPost("/api/backups/verify", { id }));
         toast("Sauvegarde intacte.");
       } else {
-        const ok = await confirmAction({ title: "Restaurer cette sauvegarde ?", message: "Une sauvegarde de l’état actuel est faite d’abord, puis la configuration, les notes et le journal sont remplacés.", confirmLabel: "Restaurer", danger: true });
+        const ok = await confirmAction({
+          title: onlyMissing ? "Restaurer les fichiers manquants ?" : "Restaurer cette sauvegarde ?",
+          message: onlyMissing
+            ? "Seuls les fichiers absents sont remis en place : ceux qui existent déjà ne sont pas touchés. L’état actuel est sauvegardé d’abord."
+            : "Une sauvegarde de l’état actuel est faite d’abord (elle reste disponible pour revenir en arrière), puis les données de Libris sont remplacées par celles de cette sauvegarde. Rien n’est supprimé.",
+          confirmLabel: "Restaurer",
+          danger: !onlyMissing,
+        });
         if (!ok) return;
-        await withBusy(button, "Restauration…", () => apiPost("/api/backups/restore", { id }));
+        await withBusy(button, "Restauration…", () => apiPost("/api/backups/restore", { id, only_missing: onlyMissing }));
         toast("Sauvegarde restaurée. Recharge Libris pour tout relire.");
         await load();
       }
@@ -180,6 +191,45 @@ async function mountBackups() {
     }
   });
   await load();
+  mountExport(load);
+}
+
+/** Copy of the settings (and optionally the books) to a chosen folder; the book copy runs in the background. */
+function mountExport(reload) {
+  const status = document.querySelector("#backup-export-status");
+  const buttons = document.querySelectorAll("[data-export-backup]");
+  if (!status || !buttons.length) return;
+  let timer = null;
+  const show = (job) => {
+    const r = job.report || {};
+    const copy = job.settings_copy ? `Réglages copiés dans ${job.settings_copy}. ` : "";
+    if (job.state === "running") status.textContent = `${copy}Copie des livres en cours : ${r.copied || 0} copié(s), ${r.unchanged || 0} déjà à jour sur ${r.files || 0} vu(s)…`;
+    else if (job.state === "error") status.textContent = `${copy}Copie des livres impossible : ${job.error}`;
+    else if (job.state === "done") status.textContent = `${copy}${r.files ? `Livres : ${r.copied} copié(s) et vérifié(s), ${r.unchanged} déjà à jour, ${r.replaced} remplacé(s) (anciennes versions gardées dans .remplaces).${r.errors?.length ? ` ${r.errors.length} erreur(s) : ${r.errors.slice(0, 3).join(" · ")}` : ""}` : ""}`;
+    return job.state === "running";
+  };
+  const poll = async () => {
+    try {
+      if (show(await apiGet("/api/backups/export/status"))) timer = setTimeout(poll, 1000);
+      else reload();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
+  buttons.forEach((button) => button.addEventListener("click", async () => {
+    const withLibrary = button.dataset.exportBackup === "library";
+    if (withLibrary && !await confirmAction({ title: "Copier la bibliothèque ?", message: "Choisis ensuite le dossier de destination (un disque de sauvegarde). Les fichiers de tes livres sont copiés puis relus pour vérification ; rien n’est supprimé ni modifié dans ta bibliothèque ni à destination. La copie peut durer longtemps : tu peux continuer à utiliser Libris.", confirmLabel: "Choisir le dossier…" })) return;
+    try {
+      const job = await withBusy(button, "Copie…", () => apiPost("/api/backups/export", { with_library: withLibrary }));
+      if (job.cancelled) return;
+      clearTimeout(timer);
+      if (show(job)) timer = setTimeout(poll, 1000);
+      else reload();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }));
+  poll();
 }
 
 function showMessage(root, message) {

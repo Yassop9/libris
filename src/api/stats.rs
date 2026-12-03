@@ -28,6 +28,7 @@ fn statistics() -> Result<serde_json::Value, String> {
     let read_error =
         |error: rusqlite::Error| format!("Lecture des statistiques impossible : {error}");
     // The archive keeps every page view ever seen, so a KOReader reset loses nothing.
+    let catalog = super::library::locked_catalog(&config, vivlio.as_deref());
     let (snapshot, origin) = match (&source, &vivlio) {
         (Some(source), Some(vivlio)) => {
             let cache = data_dir.join("cache/koreader-statistics.sqlite3");
@@ -35,7 +36,7 @@ fn statistics() -> Result<serde_json::Value, String> {
                 .map_err(read_error)?;
             link_stats_to_works(
                 &mut snapshot,
-                &super::library::locked_catalog(&config, Some(vivlio)),
+                &catalog,
                 &vivlio.join("applications/koreader"),
             );
             (Some(snapshot), "vivlio")
@@ -46,10 +47,8 @@ fn statistics() -> Result<serde_json::Value, String> {
         ),
         _ => (None, ""),
     };
-    let tachimanga = {
-        let (_guard, store) = super::tachimanga::locked_store()?;
-        crate::stats::tachimanga::summary(&store)?
-    };
+    let tachimanga = super::tachimanga::active_summary()?;
+    let works = works_breakdown(&catalog, snapshot.as_ref())?;
     let today = insights::local_today();
     let ko_days: Vec<(String, u64, usize)> = snapshot.as_ref().map_or_else(Vec::new, |s| {
         s.days
@@ -74,6 +73,7 @@ fn statistics() -> Result<serde_json::Value, String> {
         "message": message,
         "stats": snapshot,
         "tachimanga_days": tachimanga.by_day,
+        "works": works,
         "insights": {
             "koreader": snapshot.as_ref().map(|_| insights::build(&ko_days, &[], hours, &today)),
             "tachimanga": (!tm_days.is_empty()).then(|| insights::build(&[], &tm_days, None, &today)),
@@ -147,4 +147,55 @@ pub(super) fn link_stats_to_works(
             .or_else(by_file_name)
             .map(str::to_owned);
     }
+}
+
+/// Reading time per work, reader and Tachimanga together (see `stats::breakdown`).
+fn works_breakdown(
+    catalog: &crate::library::catalog::LibraryCatalog,
+    snapshot: Option<&crate::stats::summary::StatsSnapshot>,
+) -> Result<crate::stats::breakdown::Breakdown, String> {
+    use crate::stats::breakdown::{build, KoBook, TmWork};
+    let item_titles = catalog
+        .items
+        .iter()
+        .map(|item| (item.id.clone(), item.title.clone()))
+        .collect();
+    let books: Vec<KoBook> = snapshot.map_or_else(Vec::new, |s| {
+        s.books
+            .iter()
+            .map(|b| KoBook {
+                title: &b.title,
+                series: &b.series,
+                seconds: b.seconds,
+                pages: b.pages,
+                item_id: b.work_id.as_deref(),
+            })
+            .collect()
+    });
+    let (_guard, store) = super::tachimanga::locked_store()?;
+    let active = crate::stats::tachimanga::settings(&store)?.active;
+    let (summary, works, links) = if active {
+        (
+            crate::stats::tachimanga::summary(&store)?,
+            crate::stats::tachimanga::works(&store)?,
+            super::tachimanga::confirmed_links(&store, catalog)?,
+        )
+    } else {
+        Default::default()
+    };
+    let tm: Vec<TmWork> = works
+        .iter()
+        .map(|w| {
+            let total = summary.by_work.iter().find(|t| t.work_id == w.id);
+            TmWork {
+                work_id: &w.id,
+                title: &w.title,
+                dated: total.map_or(0, |t| t.seconds),
+                cumulative: w.total_seconds,
+                item_id: links.get(&w.id).map(String::as_str),
+                has_cover: w.cover_url.is_some(),
+            }
+        })
+        .collect();
+    Ok(build(&books, &tm, &item_titles))
 }
