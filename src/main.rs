@@ -2,6 +2,7 @@
 
 mod api;
 mod backup;
+mod backup_copy;
 mod config;
 mod connectors;
 mod device;

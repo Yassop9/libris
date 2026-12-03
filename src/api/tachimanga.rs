@@ -18,8 +18,179 @@ pub(super) fn route(
         (Method::Post, "/api/tachimanga/import") => import_backup(request),
         (Method::Post, "/api/tachimanga/link") => link(request, true),
         (Method::Delete, "/api/tachimanga/link") => link(request, false),
+        (Method::Post, "/api/tachimanga/settings") => change_settings(request),
+        (Method::Post, "/api/tachimanga/folder/select") => select_folder(request),
+        (Method::Delete, "/api/tachimanga/folder") => clear_folder(),
+        (Method::Post, "/api/tachimanga/folder/import") => import_now(),
         _ => return None,
     })
+}
+
+pub(super) fn is_cover(path: &str) -> bool {
+    path == "/api/tachimanga/cover"
+}
+
+/// `GET /api/tachimanga/cover?work=<id>`: cached or freshly downloaded cover of a work.
+pub(super) fn cover_response(request: Request) {
+    use tiny_http::{Header, Response, StatusCode};
+    let found = super::query_param(request.url(), "work")
+        .ok_or_else(|| "Œuvre manquante.".to_string())
+        .and_then(|work| {
+            let dir = super::data_dir()?;
+            // No store lock: the file is replaced atomically and the download can be slow.
+            let store = dir.join("tachimanga.json");
+            tm::covers::cover(
+                &store,
+                &dir.join("cache/tachimanga-covers"),
+                &work,
+                &tm::covers::Images,
+            )
+        });
+    let _ = match found {
+        Ok(Some((bytes, mime))) => request.respond(
+            Response::from_data(bytes)
+                .with_header(Header::from_bytes("Content-Type", mime).expect("MIME valide"))
+                .with_header(
+                    Header::from_bytes("Cache-Control", "private, max-age=86400")
+                        .expect("en-tête valide"),
+                ),
+        ),
+        other => {
+            let (code, text) = match other {
+                Err(message) => (400, message),
+                _ => (404, "Couverture introuvable.".into()),
+            };
+            request.respond(Response::from_string(text).with_status_code(StatusCode(code)))
+        }
+    };
+}
+
+/// Where the Tachimanga app keeps its iCloud backups on a Mac.
+#[cfg(target_os = "macos")]
+fn default_folder() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    let dir = std::path::Path::new(&home).join("Library/Mobile Documents/iCloud~app~tachimanga");
+    dir.is_dir().then_some(dir)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn default_folder() -> Option<PathBuf> {
+    None
+}
+
+/// Imports the watched folder at most once a minute, whoever asks (stats page, Tachimanga page).
+/// Caller holds the store lock. A missing or unreadable folder is reported by `folder_state`.
+fn sync_folder(store: &std::path::Path, force: bool) -> Option<tm::FolderReport> {
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    let settings = tm::settings(store).ok()?;
+    let folder = settings.folder.filter(|_| settings.active)?;
+    let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+    if !force && last.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60)) {
+        return None;
+    }
+    *last = Some(std::time::Instant::now());
+    let report = tm::import_folder(store, std::path::Path::new(&folder)).ok()?;
+    if report.imported > 0 {
+        if let Ok(data_dir) = super::data_dir() {
+            let _ = crate::journal::append(
+                &data_dir,
+                "import Tachimanga",
+                &format!(
+                    "Import Tachimanga (dossier) : {} sauvegarde(s), {} jours mis à jour",
+                    report.imported, report.changed_days
+                ),
+                crate::journal::Status::Success,
+                vec![],
+            );
+        }
+    }
+    Some(report)
+}
+
+/// Summary used by the statistics: empty while Tachimanga is switched off.
+pub(super) fn active_summary() -> Result<Summary, String> {
+    let (_guard, store) = locked_store()?;
+    if !tm::settings(&store)?.active {
+        return Ok(Summary::default());
+    }
+    sync_folder(&store, false);
+    tm::summary(&store)
+}
+
+const LATE_DAYS: i64 = 3;
+
+fn settings_json(store: &std::path::Path) -> Result<serde_json::Value, String> {
+    let settings = tm::settings(store)?;
+    let latest = tm::latest_backup(store)?;
+    let now = crate::store::now_secs() as i64;
+    let default = default_folder();
+    let reachable = settings
+        .folder
+        .as_deref()
+        .map(|f| std::path::Path::new(f).is_dir());
+    Ok(json!({
+        "active": settings.active,
+        "folder": settings.folder,
+        "folder_reachable": reachable,
+        "default_folder": default.map(|d| crate::platform::slash_path(&d)),
+        "latest_backup": latest,
+        "late": settings.active && latest.is_some_and(|created| now - created > LATE_DAYS * 86_400),
+        "late_days": LATE_DAYS,
+    }))
+}
+
+fn change_settings(request: &mut Request) -> ApiResult {
+    let body: serde_json::Value =
+        serde_json::from_str(&super::read_body(request)?).map_err(|e| e.to_string())?;
+    let active = body["active"]
+        .as_bool()
+        .ok_or("Réglage « actif » manquant.")?;
+    let (_guard, store) = locked_store()?;
+    tm::set_settings(&store, Some(active), None)?;
+    settings_json(&store)
+}
+
+fn select_folder(request: &mut Request) -> ApiResult {
+    let body: serde_json::Value =
+        serde_json::from_str(&super::read_body(request)?).unwrap_or_default();
+    let chosen = if body["use_default"].as_bool() == Some(true) {
+        Some(default_folder().ok_or("Aucun dossier Tachimanga trouvé sur cet ordinateur.")?)
+    } else {
+        match crate::platform::choose_folder().map_err(|e| e.to_string())? {
+            Some(path) => Some(path),
+            None => return Ok(json!({"cancelled": true})),
+        }
+    };
+    set_folder(chosen)
+}
+
+fn set_folder(chosen: Option<PathBuf>) -> ApiResult {
+    use crate::platform::Canonical;
+    let path = chosen.ok_or("Dossier manquant.")?;
+    if !path.is_dir() {
+        return Err("Dossier introuvable.".into());
+    }
+    let path = path.canonical().map_err(|e| e.to_string())?;
+    let (_guard, store) = locked_store()?;
+    tm::set_settings(&store, None, Some(Some(crate::platform::slash_path(&path))))?;
+    let report = sync_folder(&store, true);
+    Ok(json!({"settings": settings_json(&store)?, "report": report}))
+}
+
+fn clear_folder() -> ApiResult {
+    let (_guard, store) = locked_store()?;
+    tm::set_settings(&store, None, Some(None))?;
+    Ok(json!({"settings": settings_json(&store)?}))
+}
+
+fn import_now() -> ApiResult {
+    let (_guard, store) = locked_store()?;
+    let settings = tm::settings(&store)?;
+    let folder = settings
+        .folder
+        .ok_or("Aucun dossier de sauvegardes choisi.")?;
+    let report = tm::import_folder(&store, std::path::Path::new(&folder))?;
+    Ok(json!({"settings": settings_json(&store)?, "report": report}))
 }
 
 /// Read-modify-write on the store file must not interleave between request threads.
@@ -79,12 +250,28 @@ fn overview() -> ApiResult {
     // Before taking the store lock: the legacy import takes it too.
     super::stats::import_legacy_once(&super::data_dir()?);
     let (_guard, store) = locked_store()?;
+    let settings = settings_json(&store)?;
+    if settings["active"] == false {
+        return Ok(json!({"imported": false, "active": false, "settings": settings}));
+    }
+    sync_folder(&store, false);
     let summary = tm::summary(&store)?;
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let vivlio = crate::device::detect::discover(config.vivlio_path.as_deref());
     let catalog = super::library::locked_catalog(&config, vivlio.as_deref());
     // The catalog carries no AniList/MAL ids yet: matching falls back to links and titles.
-    let candidates: Vec<Candidate> = catalog
+    let candidates = candidates(&catalog);
+    let matches = tm::match_works(&tm::works(&store)?, &candidates, &UserLinks::load(&store)?);
+    let mut value = payload(&summary, &matches, &candidates);
+    value["active"] = json!(true);
+    value["settings"] = settings_json(&store)?;
+    Ok(value)
+}
+
+/// Manga of the library, the possible targets of a link. The catalog carries no AniList/MAL ids
+/// yet: matching falls back to links and titles.
+fn candidates(catalog: &crate::library::catalog::LibraryCatalog) -> Vec<Candidate> {
+    catalog
         .items
         .iter()
         .filter(|item| item.content_kind == "manga")
@@ -93,9 +280,24 @@ fn overview() -> ApiResult {
             title: item.title.clone(),
             ..Default::default()
         })
-        .collect();
-    let matches = tm::match_works(&tm::works(&store)?, &candidates, &UserLinks::load(&store)?);
-    Ok(payload(&summary, &matches, &candidates))
+        .collect()
+}
+
+/// work id -> library item for every confirmed link (suggestions are never applied).
+pub(super) fn confirmed_links(
+    store: &std::path::Path,
+    catalog: &crate::library::catalog::LibraryCatalog,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let matches = tm::match_works(
+        &tm::works(store)?,
+        &candidates(catalog),
+        &UserLinks::load(store)?,
+    );
+    Ok(matches
+        .into_iter()
+        .filter(|m| m.kind != tm::MatchKind::Suggestion)
+        .map(|m| (m.work_id, m.candidate_id))
+        .collect())
 }
 
 /// Summary joined with each work's library match, plus the choices for a manual link.
@@ -114,6 +316,8 @@ fn payload(summary: &Summary, matches: &[Match], candidates: &[Candidate]) -> se
             json!({
                 "work_id": work.work_id, "title": work.title, "seconds": work.seconds,
                 "days": work.days, "chapters_read": work.chapters_read,
+                "dates": work.dates, "has_cover": work.has_cover,
+                "cumulative_seconds": work.cumulative_seconds,
                 "match": found.map(|m| json!({
                     "kind": m.kind, "item_id": m.candidate_id,
                     "item_title": title_of(&m.candidate_id),
@@ -143,6 +347,9 @@ mod tests {
             seconds: 45,
             days: 1,
             chapters_read: 2,
+            dates: vec!["2026-01-05".into()],
+            cumulative_seconds: 0,
+            has_cover: false,
         };
         let summary = Summary {
             total_seconds: 90,

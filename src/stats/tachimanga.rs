@@ -5,6 +5,8 @@
 //! Quantité : secondes de lecture par (œuvre, jour), comme l'ancien outil ; les chapitres lus ne sont
 //! connus qu'en cumul par œuvre (Tachimanga ne les date pas par jour).
 
+pub mod covers;
+mod folder;
 mod matching;
 mod store;
 #[cfg(test)]
@@ -17,12 +19,14 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-#[cfg(test)]
-pub use matching::MatchKind;
-pub use matching::{match_works, Candidate, Match, UserLinks};
+pub use folder::{import_folder, FolderReport};
+pub use matching::{match_works, Candidate, Match, MatchKind, UserLinks};
 #[cfg(test)]
 pub use store::WorkTotal;
-pub use store::{import, import_legacy, remove_link, set_link, summary, works, Summary};
+pub use store::{
+    import, import_legacy, is_imported, latest_backup, remove_link, set_link, set_settings,
+    settings, summary, works, Summary,
+};
 
 const MAX_DB_BYTES: u64 = 1 << 30;
 // Tachiyomi tracker ids shared by Tachimanga.
@@ -40,6 +44,9 @@ pub struct Work {
     pub anilist_id: Option<i64>,
     pub mal_id: Option<i64>,
     pub chapters_read: u32,
+    /// Adresse https de la couverture chez la source (jamais ouverte sans le client réseau protégé).
+    #[serde(default)]
+    pub cover_url: Option<String>,
     /// Cumul affiché par l'app (sans date) : ne s'additionne jamais entre sauvegardes.
     pub total_seconds: u64,
 }
@@ -231,12 +238,26 @@ fn read_trackers(db: &Connection) -> rusqlite::Result<Trackers> {
     Ok(out)
 }
 
+fn has_column(db: &Connection, table: &str, column: &str) -> bool {
+    db.prepare(&format!("PRAGMA table_info({table})"))
+        .and_then(|mut stmt| {
+            let names = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            Ok(names.flatten().any(|name| name == column))
+        })
+        .unwrap_or(false)
+}
+
 fn read_work(db: &Connection, manga_id: i64) -> rusqlite::Result<Option<Work>> {
-    let mut stmt = db.prepare(
+    let thumbnail = if has_column(db, "Manga", "thumbnail_url") {
+        "COALESCE(m.thumbnail_url, '')"
+    } else {
+        "''"
+    };
+    let mut stmt = db.prepare(&format!(
         "SELECT m.source, m.url, m.title, COALESCE(s.name, ''),
-                (SELECT COUNT(*) FROM Chapter c WHERE c.manga=m.id AND c.read=1)
-         FROM Manga m LEFT JOIN Source s ON s.id=m.source WHERE m.id=?1",
-    )?;
+                (SELECT COUNT(*) FROM Chapter c WHERE c.manga=m.id AND c.read=1), {thumbnail}
+         FROM Manga m LEFT JOIN Source s ON s.id=m.source WHERE m.id=?1"
+    ))?;
     let mut rows = stmt.query_map([manga_id], |r| {
         let source: i64 = r.get(0)?;
         let url: String = r.get(1)?;
@@ -249,6 +270,7 @@ fn read_work(db: &Connection, manga_id: i64) -> rusqlite::Result<Option<Work>> {
             anilist_id: None,
             mal_id: None,
             chapters_read: r.get::<_, i64>(4)?.max(0) as u32,
+            cover_url: Some(r.get::<_, String>(5)?).filter(|u| u.starts_with("https://")),
             total_seconds: 0,
         })
     })?;

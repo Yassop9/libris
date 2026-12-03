@@ -69,6 +69,10 @@ pub fn handle(mut request: Request) {
         library::cover_response(request);
         return;
     }
+    if request.method() == &Method::Get && tachimanga::is_cover(&path) {
+        tachimanga::cover_response(request);
+        return;
+    }
     if request.method() == &Method::Get && reader::is_binary(&path) {
         reader::binary_response(request);
         return;
