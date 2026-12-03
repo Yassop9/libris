@@ -1,7 +1,8 @@
 //! Personal search connectors: declarative JSON files (`<data dir>/connectors/<id>.json`), never code.
 //! A connector names a JSON search API and where to find title/author/link fields in its answer.
 pub mod anna;
-mod http;
+pub mod download;
+pub mod http;
 mod opds;
 mod template;
 

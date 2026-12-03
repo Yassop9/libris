@@ -21,7 +21,7 @@ Même cause : binaire non signé. Voir [SIGNATURE.md](SIGNATURE.md).
 
 ## « Moteur des light novels non installé »
 
-Dans un clone du dépôt : `(cd tools/lnreader && npm ci)`. Il faut aussi Node.js (cherché via `LIBRIS_NODE`, le `PATH`, Homebrew, nvm). Le moteur peut être ailleurs avec `LIBRIS_LNREADER_DIR`. Sous Windows les light novels sont indisponibles : le bac à sable macOS `sandbox-exec` est requis.
+Dans un clone du dépôt : `(cd tools/lnreader && npm ci)`. Il faut aussi Node.js (cherché via `LIBRIS_NODE`, le `PATH`, Homebrew, nvm). Le moteur peut être ailleurs avec `LIBRIS_LNREADER_DIR`. Sous Windows, les plugins sont isolés par un AppContainer (créé automatiquement) ; si Node est installé hors de `Program Files`, Libris accorde une lecture seule à ses dossiers et au moteur pour ce conteneur.
 
 ## Les statistiques sont vides
 

@@ -11,7 +11,7 @@ function setupBanner(status) {
   const problems = [];
   if (!status.node) problems.push(`Node.js est introuvable. ${status.node_hint}`);
   else if (!status.deps) problems.push(`Le moteur n’est pas installé. ${status.deps_hint}`);
-  if (!status.sandbox) problems.push("Le bac à sable macOS (sandbox-exec) est absent : les sources LNReader sont désactivées.");
+  if (!status.sandbox) problems.push("L’isolation des plugins (bac à sable macOS ou AppContainer Windows) est indisponible : les sources LNReader sont désactivées.");
   const plugins = status.plugins
     ? ""
     : `<button class="button button-primary" type="button" data-ln-plugins>Télécharger les plugins LNReader</button>`;
@@ -19,12 +19,30 @@ function setupBanner(status) {
   return `<div class="search-warning">${problems.map(escapeHtml).join("<br>")}${plugins ? `${problems.length ? "<br>" : ""}Les plugins des sources LNReader ne sont pas encore téléchargés (dépôt officiel, HTTPS). Yarashii fonctionne sans eux. ${plugins}` : ""}</div>`;
 }
 
-function resultCard(hit, sourceName) {
-  const cover = coverMarkup({ title: hit.name, author: "" }) + (hit.cover ? `<img class="cover-image" src="${escapeHtml(hit.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : "");
-  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(hit.name)}</strong><span class="search-result-meta"><span class="source-tag">${escapeHtml(sourceName)}</span></span><span class="search-result-actions"><button class="button button-subtle" type="button" data-ln-open="${escapeHtml(hit.path)}">Voir la fiche</button></span></div></article>`;
+const STATES = {
+  available: ["Disponible", "badge-success"],
+  protected: ["Protégée par une vérification anti-robot", "badge-muted"],
+  broken: ["Plugin à mettre à jour", "badge-muted"],
+  unavailable: ["Temporairement indisponible", "badge-muted"],
+};
+
+function sourceRow(source) {
+  const [label, tone] = source.check ? STATES[source.check.state] || STATES.unavailable : ["Pas encore vérifiée", "badge-muted"];
+  const when = source.check ? ` · ${new Date(source.check.checked * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "";
+  const detail = source.check?.message && source.check.state !== "available" ? `<small>${escapeHtml(source.check.message)}</small>` : "";
+  return `<article class="connector-row" data-ln-source="${escapeHtml(source.id)}">
+    <div class="connector-info"><strong>${escapeHtml(source.name)}</strong> <span class="badge ${tone}">${escapeHtml(label)}</span><small>${escapeHtml(source.site)}${escapeHtml(when)}</small>${detail}</div>
+    <button class="button button-subtle" type="button" data-ln-check>Vérifier</button>
+    <button class="toggle-switch${source.enabled ? " on" : ""}" type="button" role="switch" aria-checked="${source.enabled}" aria-label="Utiliser ${escapeHtml(source.name)}" data-ln-enable><i></i></button>
+  </article>`;
 }
 
-function novelPanel(novel, roots) {
+function resultCard(hit, sourceName) {
+  const cover = coverMarkup({ title: hit.name, author: "" }) + (hit.cover ? `<img class="cover-image" src="${escapeHtml(hit.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : "");
+  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(hit.name)}</strong><span class="search-result-meta"><span class="source-tag">${escapeHtml(sourceName)}</span></span><span class="search-result-actions"><button class="button button-subtle" type="button" data-ln-open="${escapeHtml(hit.path)}" data-ln-source-id="${escapeHtml(hit.source)}">Voir la fiche</button></span></div></article>`;
+}
+
+function novelPanel(novel, roots, exported = new Set()) {
   const total = novel.chapters.length;
   const volumes = novel.kind === "volumes";
   const unit = volumes ? "volume" : "chapitre";
@@ -39,7 +57,7 @@ function novelPanel(novel, roots) {
     <button class="button button-primary" type="submit" ${roots.length ? "" : "disabled"}>${volumes ? "Télécharger les volumes" : "Télécharger en EPUB"}</button>
   </form>
   <p class="ln-meta" data-ln-progress aria-live="polite">${roots.length ? "Fichiers rangés dans Light Novels/ de ce dossier." : "Ajoute d’abord un dossier de bibliothèque dans les réglages."}</p>
-  <ul class="ln-chapters">${novel.chapters.map((c, i) => `<li><span>${i + 1}.</span> ${escapeHtml(c.name)}</li>`).join("")}</ul>` : `<div class="empty-state"><strong>Aucun ${unit} trouvé</strong></div>`}`;
+  <ul class="ln-chapters">${novel.chapters.map((c, i) => `<li><span>${i + 1}.</span> ${escapeHtml(c.name)}${exported.has(c.path) ? ` <span class="badge badge-success">Exporté</span>` : ""}</li>`).join("")}</ul>` : `<div class="empty-state"><strong>Aucun ${unit} trouvé</strong></div>`}`;
 }
 
 async function pollProgress(label, signal) {
@@ -56,17 +74,70 @@ async function pollProgress(label, signal) {
 export async function initializeLightNovels(root) {
   const section = root.querySelector("[data-ln-online]");
   if (!section) return;
-  const [setup, form, results, panel] = ["[data-ln-setup]", "[data-ln-form]", "#ln-results", "[data-ln-novel]"].map((selector) => section.querySelector(selector));
+  const [setup, form, results, panel, sourcesBox, sourcesToggle] = ["[data-ln-setup]", "[data-ln-form]", "#ln-results", "[data-ln-novel]", "[data-ln-sources]", "[data-ln-sources-toggle]"].map((selector) => section.querySelector(selector));
   let sources = [];
   let current = null;
+  let polling = false;
 
+  const drawSources = (checking) => {
+    sourcesBox.innerHTML = `<div class="section-heading"><div><h3>État des sources</h3><p>Désactive une source pour l’ignorer dans la recherche. « Vérifier » envoie une requête de test (90 s au plus).</p></div><button class="button" type="button" data-ln-check-all${checking ? " disabled" : ""}>${checking ? "Vérification en cours…" : "Vérifier toutes les sources"}</button></div>${sources.length ? sources.map(sourceRow).join("") : `<div class="empty-state"><strong>Aucune source</strong></div>`}`;
+  };
+  const drawForm = (selected = form.elements.source.value) => {
+    const active = sources.filter((s) => s.enabled);
+    form.elements.source.innerHTML = `<option value="">Toutes les sources actives</option>${active.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${s.kind === "volumes" ? " (volumes)" : ""}</option>`).join("")}`;
+    if (active.some((s) => s.id === selected)) form.elements.source.value = selected;
+    form.elements.source.disabled = false;
+  };
   const loadSources = async () => {
     const data = await apiGet("/api/lightnovels/sources");
     sources = data.sources;
     setup.innerHTML = setupBanner(data.status);
-    form.elements.source.innerHTML = sources.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${s.kind === "volumes" ? " (volumes)" : ""}</option>`).join("");
-    form.elements.source.disabled = !sources.length;
+    drawForm();
+    drawSources(data.checking);
+    if (data.checking && !polling) pollChecks();
   };
+  // While a full check runs in the background, refresh the list until it ends.
+  const pollChecks = async () => {
+    polling = true;
+    try {
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        const data = await apiGet("/api/lightnovels/sources");
+        sources = data.sources;
+        drawSources(data.checking);
+        if (!data.checking) break;
+      }
+    } catch {}
+    polling = false;
+    drawForm();
+  };
+  sourcesToggle.addEventListener("click", () => {
+    sourcesBox.hidden = !sourcesBox.hidden;
+    sourcesToggle.setAttribute("aria-expanded", String(!sourcesBox.hidden));
+  });
+  sourcesBox.addEventListener("click", async (event) => {
+    const row = event.target.closest("[data-ln-source]");
+    try {
+      if (event.target.closest("[data-ln-check-all]")) {
+        await apiPost("/api/lightnovels/sources/check", {});
+        drawSources(true);
+        pollChecks();
+      } else if (row && event.target.closest("[data-ln-enable]")) {
+        const source = sources.find((s) => s.id === row.dataset.lnSource);
+        ({ sources } = await apiPost("/api/lightnovels/sources/enabled", { id: source.id, enabled: !source.enabled }));
+        drawSources(false);
+        drawForm();
+      } else if (row && event.target.closest("[data-ln-check]")) {
+        const button = event.target.closest("[data-ln-check]");
+        await withBusy(button, "Vérification…", async () => {
+          ({ sources } = await apiPost("/api/lightnovels/sources/check", { id: row.dataset.lnSource }));
+        });
+        drawSources(false);
+      }
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
   try {
     await loadSources();
   } catch (error) {
@@ -92,17 +163,23 @@ export async function initializeLightNovels(root) {
     event.preventDefault();
     const source = form.elements.source.value;
     const query = form.elements.q.value.trim();
-    if (!source || !query) return;
+    if (!query) return;
     panel.hidden = true;
     results.innerHTML = `<div class="empty-state">Recherche de « ${escapeHtml(query)} »…</div>`;
     try {
-      const { results: hits } = await apiGet(`/api/lightnovels/search?source=${encodeURIComponent(source)}&q=${encodeURIComponent(query)}`);
-      const name = sources.find((s) => s.id === source)?.name || source;
+      const data = await apiGet(`/api/lightnovels/search?source=${encodeURIComponent(source)}&q=${encodeURIComponent(query)}`);
+      const hits = data.results.map((hit) => ({ ...hit, source: hit.source || source, source_name: hit.source_name || sources.find((s) => s.id === source)?.name || source }));
+      const notes = [
+        ...(data.errors || []).map((e) => `${e.source} : ${e.message}`),
+        ...(data.ignored?.length ? [`Ignorée${data.ignored.length > 1 ? "s" : ""} (vérification anti-robot, jamais contournée) : ${data.ignored.join(", ")}`] : []),
+      ];
+      const warning = notes.length ? `<p class="search-warning">${notes.map(escapeHtml).join("<br>")}</p>` : "";
       results.innerHTML = hits.length
-        ? `<p class="search-count">${plural(hits.length, "résultat")}</p><div class="search-results">${hits.map((hit) => resultCard({ ...hit, source }, name)).join("")}</div>`
-        : `<div class="empty-state"><strong>Aucun résultat</strong><p>Essaie un autre titre ou une autre source.</p></div>`;
-      current = { source };
+        ? `${warning}<p class="search-count">${plural(hits.length, "résultat")}</p><div class="search-results">${hits.map((hit) => resultCard(hit, hit.source_name)).join("")}</div>`
+        : `${warning}<div class="empty-state"><strong>Aucun résultat</strong><p>Essaie un autre titre ou une autre source.</p></div>`;
+      current = { hits };
       renderIcons(results);
+      loadSources().catch(() => {}); // the search refreshed each source's state
     } catch (error) {
       results.innerHTML = `<div class="search-warning">${escapeHtml(error.message)}</div>`;
     }
@@ -114,12 +191,13 @@ export async function initializeLightNovels(root) {
     withBusy(button, "Ouverture…", async () => {
       try {
         const url = button.dataset.lnOpen;
-        const [{ novel }, { roots }] = await Promise.all([
-          apiGet(`/api/lightnovels/novel?source=${encodeURIComponent(current.source)}&url=${encodeURIComponent(url)}`),
+        const source = button.dataset.lnSourceId;
+        const [{ novel, exported }, { roots }] = await Promise.all([
+          apiGet(`/api/lightnovels/novel?source=${encodeURIComponent(source)}&url=${encodeURIComponent(url)}`),
           apiGet("/api/library/roots"),
         ]);
-        current = { source: current.source, url, novel };
-        panel.innerHTML = novelPanel(novel, roots);
+        current = { source, url, novel };
+        panel.innerHTML = novelPanel(novel, roots, new Set(exported));
         panel.hidden = false;
         panel.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (error) {

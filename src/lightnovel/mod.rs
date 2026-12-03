@@ -9,14 +9,19 @@ mod download;
 mod engine;
 mod epub;
 mod html;
+mod isolation;
 mod naming;
 mod plugins;
 mod sandbox;
 mod sanitize;
+mod state;
+#[cfg(windows)]
+mod win_exec;
 mod yarashii;
 
 pub use download::{DownloadOutcome, Progress};
 pub use plugins::UpdateReport;
+pub use state::Check;
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -51,8 +56,10 @@ impl fmt::Display for LnError {
         match self {
             Self::NodeMissing => write!(f, "Node.js est introuvable : installe Node.js 20 ou plus (par exemple avec Homebrew : brew install node), puis relance Libris."),
             Self::DepsMissing(d) => write!(f, "Dépendances du moteur light novels absentes : lance « npm ci » dans {}.", d.display()),
-            #[cfg(not(target_os = "macos"))]
-            Self::SandboxMissing => write!(f, "Téléchargement de light novels indisponible sous Windows (pas d’isolation des plugins)."),
+            #[cfg(not(any(target_os = "macos", windows)))]
+            Self::SandboxMissing => write!(f, "Aucune isolation des plugins n’est validée sur ce système : les sources LNReader sont désactivées par sécurité."),
+            #[cfg(windows)]
+            Self::SandboxMissing => write!(f, "L’isolation Windows des plugins (AppContainer) est indisponible sur cet ordinateur : les sources LNReader sont désactivées par sécurité."),
             #[cfg(target_os = "macos")]
             Self::SandboxMissing => write!(f, "Le bac à sable macOS (sandbox-exec) est absent de ce Mac : les light novels sont désactivés par sécurité."),
             Self::CurlMissing => write!(f, "curl est introuvable sur cet ordinateur : impossible de contacter ce site."),
@@ -86,6 +93,16 @@ pub struct Source {
     pub site: String,
     pub kind: SourceKind,
     pub installed: bool,
+    /// Chosen by the user; a disabled source is skipped by the search.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// Result of the last availability check, if any.
+    #[serde(default)]
+    pub check: Option<Check>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,6 +143,30 @@ pub struct LightNovels {
     work_dir: PathBuf,
     /// Pause between two chapter requests (politeness towards the sites).
     pub pause: Duration,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NamedHit {
+    pub source_name: String,
+    #[serde(flatten)]
+    pub hit: SearchHit,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SourceError {
+    pub source: String,
+    pub state: &'static str,
+    pub message: String,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct SearchAll {
+    pub results: Vec<NamedHit>,
+    pub errors: Vec<SourceError>,
+    /// Sources actually queried.
+    pub searched: usize,
+    /// Enabled sources skipped because they sit behind an anti-bot page.
+    pub ignored: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -169,17 +210,137 @@ impl LightNovels {
     pub fn sources(&self) -> Vec<Source> {
         let mut v = self.engine().plugins();
         v.push(yarashii::source());
+        let (off, checks) = (
+            state::disabled(&self.work_dir),
+            state::checks(&self.work_dir),
+        );
+        for s in &mut v {
+            s.enabled = !off.contains(&s.id);
+            s.check = checks.get(&s.id).cloned();
+        }
         v
+    }
+
+    fn known(&self, id: &str) -> Result<Source> {
+        self.sources()
+            .into_iter()
+            .find(|s| s.id == id)
+            .ok_or_else(|| LnError::Invalid("Source inconnue.".into()))
+    }
+
+    /// Turns a source on or off (kept across restarts).
+    pub fn set_enabled(&self, id: &str, on: bool) -> Result<()> {
+        self.known(id)?;
+        state::set_enabled(&self.work_dir, id, on).map_err(LnError::Io)
+    }
+
+    /// One cheap request to the source (the engine enforces a 90 s limit); the outcome is stored and returned.
+    pub fn check_source(&self, id: &str) -> Result<Check> {
+        self.known(id)?;
+        let probe = if id == yarashii::ID {
+            yarashii::check()
+        } else {
+            self.engine().popular(id)
+        };
+        state::record(&self.work_dir, id, probe.as_ref().err());
+        state::checks(&self.work_dir)
+            .remove(id)
+            .ok_or_else(|| LnError::Io("Résultat de vérification introuvable.".into()))
+    }
+
+    /// Checks every enabled source, two at a time (two sites at most, out of politeness).
+    pub fn check_all(&self) {
+        let ids: Vec<String> = self
+            .sources()
+            .into_iter()
+            .filter(|s| s.enabled)
+            .map(|s| s.id)
+            .collect();
+        for pair in ids.chunks(2) {
+            std::thread::scope(|scope| {
+                for id in pair {
+                    scope.spawn(move || self.check_source(id));
+                }
+            });
+        }
+    }
+
+    /// Searches every enabled source that is not behind an anti-bot page, in parallel (four at a time).
+    /// A failing source never stops the others; hits are ranked by how many query words their title contains.
+    pub fn search_all(&self, query: &str) -> SearchAll {
+        let query = query.trim();
+        let (mut searched, mut ignored) = (Vec::new(), Vec::new());
+        for s in self.sources().into_iter().filter(|s| s.enabled) {
+            if s.check.as_ref().is_some_and(|c| c.state == "protected") {
+                ignored.push(s.name);
+            } else {
+                searched.push(s);
+            }
+        }
+        let mut out = SearchAll {
+            ignored,
+            ..SearchAll::default()
+        };
+        if query.chars().count() < 2 {
+            return out;
+        }
+        for group in searched.chunks(4) {
+            let answers: Vec<_> = std::thread::scope(|scope| {
+                let tasks: Vec<_> = group
+                    .iter()
+                    .map(|s| scope.spawn(move || (s, self.search(&s.id, query))))
+                    .collect();
+                tasks.into_iter().filter_map(|t| t.join().ok()).collect()
+            });
+            for (source, answer) in answers {
+                match answer {
+                    Ok(hits) => {
+                        state::record(&self.work_dir, &source.id, None);
+                        out.results
+                            .extend(hits.into_iter().take(40).map(|hit| NamedHit {
+                                source_name: source.name.clone(),
+                                hit,
+                            }));
+                    }
+                    Err(e) => {
+                        state::record(&self.work_dir, &source.id, Some(&e));
+                        out.errors.push(SourceError {
+                            source: source.name.clone(),
+                            state: state::classify(&e),
+                            message: e.to_string().chars().take(160).collect(),
+                        });
+                    }
+                }
+            }
+        }
+        let words: Vec<String> = query
+            .to_lowercase()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
+        let score = |h: &NamedHit| {
+            let t = h.hit.name.to_lowercase();
+            words.iter().filter(|w| t.contains(w.as_str())).count()
+        };
+        out.results.sort_by(|a, b| {
+            score(b)
+                .cmp(&score(a))
+                .then_with(|| a.hit.name.to_lowercase().cmp(&b.hit.name.to_lowercase()))
+        });
+        out.searched = searched.len();
+        out
+    }
+
+    /// Chapter paths of this novel already exported by Libris.
+    pub fn exported(&self, source: &str, novel: &str) -> std::collections::BTreeSet<String> {
+        state::exported(&self.work_dir, source, novel)
     }
 
     pub fn status(&self) -> Status {
         let deps = ["cheerio", "undici"]
             .iter()
             .all(|m| self.engine_dir.join("node_modules").join(m).is_dir());
-        let (node, sandbox) = (
-            sandbox::find_node().is_some(),
-            Path::new("/usr/bin/sandbox-exec").is_file(),
-        );
+        let (node, sandbox) = (sandbox::find_node().is_some(), sandbox::available());
         let plugins = self.engine().plugins().len();
         Status {
             node,
@@ -216,6 +377,29 @@ impl LightNovels {
     /// `Light Novels/<Série>/`. Chapters already fetched by an interrupted run are reused; files are written
     /// through `.part` + rename.
     pub fn download(
+        &self,
+        novel: &Novel,
+        first: usize,
+        last: usize,
+        root: &Path,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<DownloadOutcome> {
+        let outcome = self.download_inner(novel, first, last, root, cancel, progress)?;
+        let kept = |c: &&Chapter| !outcome.failed.iter().any(|f| f.starts_with(&c.name));
+        let range = novel
+            .chapters
+            .get(first.saturating_sub(1)..last.min(novel.chapters.len()));
+        let done = range
+            .unwrap_or_default()
+            .iter()
+            .filter(kept)
+            .map(|c| c.path.clone());
+        state::mark_exported(&self.work_dir, &novel.source, &novel.path, done.collect());
+        Ok(outcome)
+    }
+
+    fn download_inner(
         &self,
         novel: &Novel,
         first: usize,
@@ -283,5 +467,57 @@ mod live {
             )
             .unwrap();
         println!("{out:?}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offline() -> (LightNovels, PathBuf) {
+        let dir = crate::store::test_dir("ln-sources");
+        (LightNovels::new(dir.join("engine"), dir.join("work")), dir)
+    }
+
+    #[test]
+    fn disabling_a_source_persists_and_removes_it_from_the_search() {
+        let (ln, dir) = offline();
+        assert!(ln.sources().iter().all(|s| s.enabled));
+        ln.set_enabled(yarashii::ID, false).unwrap();
+        assert!(
+            !ln.sources()
+                .iter()
+                .find(|s| s.id == yarashii::ID)
+                .unwrap()
+                .enabled
+        );
+        // Same folder, new instance: the choice survived. No source is queried, so no network is used.
+        let again = LightNovels::new(dir.join("engine"), dir.join("work"));
+        let found = again.search_all("re zero");
+        assert_eq!((found.searched, found.results.len()), (0, 0));
+        again.set_enabled(yarashii::ID, true).unwrap();
+        assert!(again.sources().iter().all(|s| s.enabled));
+        assert!(matches!(
+            again.set_enabled("../x", false),
+            Err(LnError::Invalid(_))
+        ));
+        assert!(again.check_source("inconnue").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn protected_sources_are_reported_not_queried() {
+        let (ln, dir) = offline();
+        state::record(
+            &ln.work_dir,
+            yarashii::ID,
+            Some(&LnError::Protected("Cloudflare".into())),
+        );
+        let check = ln.sources().remove(0).check.unwrap();
+        assert_eq!(check.state, "protected");
+        let found = ln.search_all("dune");
+        assert_eq!(found.ignored, ["Yarashii"]);
+        assert_eq!(found.searched, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

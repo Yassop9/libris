@@ -1,7 +1,8 @@
-import { coverMarkup, escapeHtml, loadCatalog } from "./api.js";
+import { apiGet, apiPost, coverMarkup, escapeHtml, loadCatalog } from "./api.js";
 import { renderIcons } from "./icons.js";
 import { initializeLightNovels } from "./lightnovels.js";
 import { connectorSources, initializeConnectors } from "./connectors.js";
+import { toast } from "./ui-kit.js";
 
 const sourcesKey = "libris-sources";
 const catalogs = {
@@ -58,11 +59,23 @@ function saveSources(value) {
 
 const normalize = (text) => String(text || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+/** Download state per file URL, kept across re-renders: idle (absent), busy, done, duplicate, error. */
+const downloads = new Map();
+const downloadLabels = { busy: "Téléchargement…", done: "Importé", duplicate: "Déjà dans la bibliothèque", error: "Réessayer" };
+
+function downloadButton(result) {
+  const state = downloads.get(result.download)?.state;
+  const label = downloadLabels[state] || result.downloadLabel || "Télécharger";
+  const disabled = state === "busy" || state === "done" || state === "duplicate";
+  const icon = "arrow-down-tray";
+  return `<button class="button ${state === "error" ? "button-danger" : "button-primary"}" type="button" data-download="${escapeHtml(result.download)}" data-title="${escapeHtml(result.title)}" data-author="${escapeHtml(result.author || "")}"${disabled ? " disabled" : ""}><span data-icon="${icon}" aria-hidden="true"></span> ${escapeHtml(label)}</button>`;
+}
+
 function resultCard(result, owned) {
   const cover = coverMarkup({ title: result.title, author: result.author }) + (result.cover
     ? `<img class="cover-image" src="${escapeHtml(result.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />`
     : "");
-  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="badge badge-success">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? `<a class="button button-primary" href="${escapeHtml(result.download)}" target="_blank" rel="noopener noreferrer"><span data-icon="arrow-down-tray" aria-hidden="true"></span> ${escapeHtml(result.downloadLabel || "EPUB")}</a>` : ""}</span></div></article>`;
+  return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(result.title)}</strong><small>${escapeHtml(result.author || "Auteur inconnu")}</small><span class="search-result-meta"><span class="source-tag">${escapeHtml(result.source)}</span>${owned ? `<span class="badge badge-success">Dans ta bibliothèque</span>` : ""}${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ""}</span><span class="search-result-actions"><a class="button button-subtle" href="${escapeHtml(result.link)}" target="_blank" rel="noopener noreferrer">Voir la fiche <span data-icon="arrow-top-right-on-square" aria-hidden="true"></span></a>${result.download ? downloadButton(result) : ""}</span></div></article>`;
 }
 
 const RECENT_KEY = "libris-recent-searches";
@@ -139,6 +152,42 @@ export function initializeSearch() {
   // The last query stays in the field, ready to be searched again or edited.
   form.elements.query.value = recentSearches()[0] || "";
   renderRecent();
+  // Downloads land in the chosen library folder (the first one by default).
+  let roots = [];
+  let rootId = "";
+  apiGet("/api/library/roots").then((data) => {
+    roots = data.roots || [];
+    rootId = roots[0]?.id || "";
+  }).catch(() => {});
+  const rootPicker = () => roots.length > 1
+    ? `<label class="search-root">Importer dans <select data-download-root>${roots.map((r) => `<option value="${escapeHtml(r.id)}"${r.id === rootId ? " selected" : ""}>${escapeHtml(r.name)}</option>`).join("")}</select></label>`
+    : "";
+  results.addEventListener("change", (event) => {
+    if (event.target.matches("[data-download-root]")) rootId = event.target.value;
+  });
+  results.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-download]");
+    if (!button) return;
+    const url = button.dataset.download;
+    if (!rootId) return toast("Ajoute d’abord un dossier de bibliothèque dans les réglages.", "error");
+    const set = (state) => {
+      downloads.set(url, { state });
+      button.outerHTML = downloadButton({ download: url, title: button.dataset.title, author: button.dataset.author });
+      renderIcons(results);
+    };
+    set("busy");
+    try {
+      const report = await apiPost("/api/connectors/download", { url, title: button.dataset.title, author: button.dataset.author, root_id: rootId });
+      toast(report.skipped ? "Ce livre est déjà dans ta bibliothèque (fichier identique)." : `Importé : ${report.relative_path}`, "success");
+      downloads.set(url, { state: report.skipped ? "duplicate" : "done" });
+    } catch (error) {
+      downloads.set(url, { state: "error" });
+      toast(error.message, "error");
+    }
+    const fresh = results.querySelector(`[data-download="${CSS.escape(url)}"]`);
+    if (fresh) fresh.outerHTML = downloadButton({ download: url, title: button.dataset.title, author: button.dataset.author });
+    renderIcons(results);
+  });
 
   let searchId = 0;
   const runSearch = async (query, only) => {
@@ -158,7 +207,7 @@ export function initializeSearch() {
       const warning = failures.length ? `<p class="search-warning">${escapeHtml(failures.join(", "))} n’a pas répondu. Réessaie plus tard ou vérifie ta connexion internet.</p>` : "";
       const waiting = pending ? ` · recherche en cours dans ${pending} catalogue${pending > 1 ? "s" : ""}…` : "";
       results.innerHTML = found.length
-        ? `${warning}<p class="search-count">${found.length} résultat${found.length > 1 ? "s" : ""}${waiting}</p><div class="search-results">${found.map((result) => resultCard(result, owned.has(normalize(result.title)))).join("")}</div>`
+        ? `${warning}<p class="search-count">${found.length} résultat${found.length > 1 ? "s" : ""}${waiting}</p>${rootPicker()}<div class="search-results">${found.map((result) => resultCard(result, owned.has(normalize(result.title)))).join("")}</div>`
         : pending
           ? `${warning}<div class="empty-state">Recherche de « ${escapeHtml(query)} »…</div>`
           : `${warning}<div class="empty-state"><strong>Aucun résultat</strong><p>Essaie un autre titre, un auteur ou un ISBN.</p></div>`;
