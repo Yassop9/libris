@@ -589,8 +589,10 @@ summary.journal-head { cursor: pointer; }
 .stats-heading small { color: var(--muted); font-size: 12px; }
 .stats-nav { display: flex; gap: 6px; }
 .stats-nav .filter-chip:disabled { opacity: .4; cursor: default; }
-.cal-scroll { overflow-x: auto; padding: 4px 2px; }
-.cal-svg { display: block; max-width: none; margin: 0 auto; }
+/* Fills the card; when too narrow it scrolls, starting on the latest months (rtl container). */
+.cal-scroll { overflow-x: auto; padding: 4px 2px; direction: rtl; }
+.cal-svg { display: block; width: 100%; min-width: 620px; height: auto; margin: 0 auto; direction: ltr; }
+.metric-card .button { justify-self: start; max-width: 100%; white-space: normal; text-align: center; }
 .chart-axis { fill: var(--faint); font-size: 10px; }
 .chart-base { stroke: var(--border); }
 .cal-cell { fill: color-mix(in srgb, var(--faint) 18%, transparent); cursor: pointer; outline: none; }
