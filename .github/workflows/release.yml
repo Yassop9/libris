@@ -25,7 +25,7 @@ jobs:
       matrix:
         # x86_64 est compilé en croisé sur Apple Silicon (SQLite est embarqué : aucune bibliothèque externe).
         arch: [arm64, x86_64]
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       LIBRIS_BUNDLE_NODE: '1'   # Node.js officiel (SHA-256 vérifié) pour les light novels
