@@ -6,10 +6,29 @@ use std::path::{Path, PathBuf};
 /// KOReader's default for the statistics plugin's `max_sec` setting.
 const DEFAULT_MAX_PAGE_SECONDS: u64 = 120;
 
-pub fn read_snapshot(source: &Path, cache: &Path) -> rusqlite::Result<StatsSnapshot> {
+/// Copies the reader's database, merges it into Libris's archive, then reads the archive.
+pub fn read_snapshot(
+    source: &Path,
+    cache: &Path,
+    history: &Path,
+) -> rusqlite::Result<StatsSnapshot> {
     let max_page_seconds = max_page_seconds(source);
     let snapshot_path = make_snapshot(source, cache)?;
-    let connection = Connection::open_with_flags(&snapshot_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    super::history::merge(history, &snapshot_path, Some(max_page_seconds))?;
+    read_history(history)
+}
+
+/// Merges another KOReader database copy (e.g. the old app's) without changing it.
+pub fn import_copy(source: &Path, cache: &Path, history: &Path) -> rusqlite::Result<usize> {
+    let snapshot_path = make_snapshot(source, cache)?;
+    super::history::merge(history, &snapshot_path, None)
+}
+
+/// Statistics from the archive alone, e.g. while the reader is unplugged.
+pub fn read_history(history: &Path) -> rusqlite::Result<StatsSnapshot> {
+    let connection = Connection::open_with_flags(history, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let max_page_seconds =
+        super::history::max_page_seconds(&connection).unwrap_or(DEFAULT_MAX_PAGE_SECONDS);
 
     let books = connection
         .prepare(
@@ -136,7 +155,7 @@ mod tests {
         drop(connection);
         let original = fs::read(&source).unwrap();
 
-        let stats = read_snapshot(&source, &cache).unwrap();
+        let stats = read_snapshot(&source, &cache, &dir.join("history.sqlite3")).unwrap();
 
         assert_eq!(stats.total_seconds, 90);
         assert_eq!(stats.total_pages, 2);
@@ -172,7 +191,12 @@ mod tests {
         assert!(dir.join("statistics.sqlite3-wal").is_file());
         let original = fs::read(&source).unwrap();
 
-        let stats = read_snapshot(&source, &dir.join("cache/copy.sqlite3")).unwrap();
+        let stats = read_snapshot(
+            &source,
+            &dir.join("cache/copy.sqlite3"),
+            &dir.join("history.sqlite3"),
+        )
+        .unwrap();
 
         assert_eq!(stats.total_seconds, 30);
         assert_eq!(fs::read(&source).unwrap(), original);
@@ -207,7 +231,12 @@ mod tests {
             .unwrap();
         drop(connection);
 
-        let stats = read_snapshot(&source, &dir.join("cache/copy.sqlite3")).unwrap();
+        let stats = read_snapshot(
+            &source,
+            &dir.join("cache/copy.sqlite3"),
+            &dir.join("history.sqlite3"),
+        )
+        .unwrap();
 
         assert_eq!(stats.max_page_seconds, 60);
         assert_eq!(stats.total_seconds, 80);
@@ -226,7 +255,7 @@ mod tests {
         let cache = cache_dir.join("statistics.sqlite3");
         let original = fs::read(&database).unwrap();
 
-        let stats = read_snapshot(&database, &cache).unwrap();
+        let stats = read_snapshot(&database, &cache, &cache_dir.join("history.sqlite3")).unwrap();
         let plugins =
             crate::device::plugins::list_plugins(&root.join("applications/koreader")).unwrap();
 

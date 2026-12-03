@@ -23,7 +23,7 @@ pub(super) fn route(
 }
 
 /// Read-modify-write on the store file must not interleave between request threads.
-fn locked_store() -> Result<(std::sync::MutexGuard<'static, ()>, PathBuf), String> {
+pub(super) fn locked_store() -> Result<(std::sync::MutexGuard<'static, ()>, PathBuf), String> {
     static STORE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let guard = STORE
         .lock()
@@ -76,6 +76,8 @@ fn link(request: &mut Request, set: bool) -> ApiResult {
 }
 
 fn overview() -> ApiResult {
+    // Before taking the store lock: the legacy import takes it too.
+    super::stats::import_legacy_once(&super::data_dir()?);
     let (_guard, store) = locked_store()?;
     let summary = tm::summary(&store)?;
     let config = AppConfig::load().map_err(|error| error.to_string())?;
