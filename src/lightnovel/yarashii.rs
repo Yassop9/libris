@@ -427,8 +427,9 @@ mod tests {
     use super::*;
 
     const LISTING: &str = include_str!("testdata/light-novel.html");
-    const NOVEL: &str = include_str!("testdata/the-empty-box-and-zeroth-maria.html");
-    const URL: &str = "https://www.yarashii.fr/the-empty-box-and-zeroth-maria/";
+    // Synthetic pages shaped like the site's markup: no content copied from Yarashii.
+    const NOVEL: &str = include_str!("testdata/la-boite-exemple.html");
+    const URL: &str = "https://www.yarashii.fr/la-boite-exemple/";
 
     fn fake(url: &str) -> Result<String> {
         match url {
@@ -441,19 +442,27 @@ mod tests {
     #[test]
     fn catalog_and_search_on_recorded_pages() {
         let all = catalog(&fake).unwrap();
-        assert!(all
-            .iter()
-            .any(|h| h.name == "The Empty Box and Zeroth Maria"));
+        // Mega menu, other category, duplicate and non-HTTPS entries are left out; entities are decoded.
+        assert_eq!(
+            all.iter().map(|h| h.name.as_str()).collect::<Vec<_>>(),
+            [
+                "Premier Exemple",
+                "La Fille du Roi Fictif \u{2013} L\u{2019}Exemple",
+                "La Boite Exemple"
+            ]
+        );
         assert!(all.iter().all(|h| h.path.starts_with(SITE)));
-        let hit = search_in(&fake, "zeroth").unwrap();
+        assert_eq!(
+            all[2].cover.as_deref(),
+            Some("https://www.yarashii.fr/wp-content/uploads/boite-exemple-324x160.jpg")
+        );
+        let hit = search_in(&fake, "boite").unwrap();
         assert_eq!(
             hit.iter().map(|h| h.path.as_str()).collect::<Vec<_>>(),
             [URL]
         );
-        assert_eq!(
-            search_in(&fake, "The Empty Box and Zeroth Maria").unwrap(),
-            hit
-        );
+        assert_eq!(search_in(&fake, "La Boite Exemple").unwrap(), hit);
+        assert_eq!(search_in(&fake, "exemple").unwrap().len(), 3);
         assert!(search_in(&fake, "titre introuvable xyz")
             .unwrap()
             .is_empty());
@@ -464,13 +473,13 @@ mod tests {
         let n = novel_in(&fake, URL).unwrap();
         assert_eq!(
             (n.title.as_str(), n.author.as_str(), n.kind),
-            (
-                "The Empty Box and Zeroth Maria",
-                "Eiji Mikage",
-                SourceKind::Volumes
-            )
+            ("La Boite Exemple", "Auteur Fictif", SourceKind::Volumes)
         );
-        assert!(n.summary.contains("Kazuki Hoshino"));
+        assert_eq!(n.genres.as_deref(), Some("Mystère, Exemple"));
+        assert!(n.summary.contains("Personnage Exemple"));
+        assert!(n.summary.contains("Second paragraphe"));
+        assert!(!n.summary.to_lowercase().contains("source"));
+        // EPUB only (no PDF/MOBI), duplicates dropped, sorted by volume number.
         let numbers: Vec<_> = n.chapters.iter().map(|c| c.number).collect();
         assert_eq!(
             numbers,
@@ -481,7 +490,11 @@ mod tests {
             .chapters
             .iter()
             .all(|c| c.path.starts_with("https://ddl.yarashii.fr/") && c.path.contains("/EPUB/")));
-        assert!(n.cover.is_some());
+        // No og:image on the page: the cover comes from the category listing.
+        assert_eq!(
+            n.cover.as_deref(),
+            Some("https://www.yarashii.fr/wp-content/uploads/boite-exemple-324x160.jpg")
+        );
     }
 
     #[test]

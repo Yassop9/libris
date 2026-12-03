@@ -6,6 +6,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Tests Yarashii : les deux pages complètes du site (156 Ko) sont remplacées par des pages synthétiques de même structure (10 Ko), sans contenu copié ; les tests vérifient en plus l’exclusion des doublons, des autres catégories et des liens non HTTPS, et le tri des volumes.
+
 - Recherche de light novels : la case de l’onglet « Light novels » cherche aussi dans les sources en ligne actives (elle ne cherchait que dans les dossiers, ce qui faisait croire que les sources ne marchaient pas) ; le panneau « État des sources » a retrouvé ses marges.
 
 - Anna’s Archive : une page de résultats copiée puis collée dans Libris est importée avec ses liens (le collage garde le HTML), et les fiches sans classes CSS gardent leur titre ; le message d’erreur explique quoi importer.

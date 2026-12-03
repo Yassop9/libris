@@ -20,7 +20,7 @@ pub(super) fn light_novels_come_from_their_folder_or_tool_not_from_having_a_seri
         "Light Novels/Overlord/Tome 1.epub"
     )));
     assert!(is_light_novel_path(Path::new(
-        "[Yarashii] The Empty Box, Vol. 1.epub"
+        "[Yarashii] La Boite Exemple, Vol. 1.epub"
     )));
     assert!(!is_light_novel_path(Path::new(
         "Romans/Chair de poule/Tome 2.epub"
