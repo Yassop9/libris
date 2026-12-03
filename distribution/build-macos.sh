@@ -44,6 +44,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/lnreader"
 cp "$BIN" "$APP/Contents/MacOS/libris"
 cp -R ui "$APP/Contents/Resources/ui"
 cp distribution/assets/Libris.icns "$APP/Contents/Resources/Libris.icns"
+mkdir -p "$APP/Contents/Resources/docs"
+for d in GUIDE INSTALLATION DEPANNAGE; do cp "docs/$d.md" "$APP/Contents/Resources/docs/$d.md"; done  # centre d'aide
 cp LICENSE "$APP/Contents/Resources/LICENSE"
 cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
 LN="$APP/Contents/Resources/lnreader"

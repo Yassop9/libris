@@ -1,3 +1,4 @@
+<!-- catégorie : Démarrer -->
 # Installer Libris
 
 Libris est une application locale : un petit serveur écoute sur `http://127.0.0.1:8766` (ton ordinateur seulement) et l'interface s'ouvre dans ton navigateur. Rien n'est envoyé ailleurs.

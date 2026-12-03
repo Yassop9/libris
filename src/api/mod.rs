@@ -1,6 +1,8 @@
+mod app;
 mod connectors;
 mod data;
 mod device;
+mod docs;
 mod duplicates;
 mod files;
 mod library;
@@ -14,6 +16,7 @@ mod shelves;
 mod stats;
 mod suwayomi;
 mod tachimanga;
+mod tidy;
 mod transfer;
 
 use serde_json::json;
@@ -73,19 +76,16 @@ pub fn handle(mut request: Request) {
         reader::binary_response(request);
         return;
     }
-    if path == "/api/app" && request.method() == &Method::Get {
-        respond(
-            request,
-            StatusCode(200),
-            json!({"app":"libris","version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS}),
-        );
+    if app::is_app_route(&path) {
+        app::handle(request);
         return;
     }
-    if path == "/api/app/quit" && request.method() == &Method::Post {
-        respond(request, StatusCode(200), json!({"ok":true}));
-        std::thread::sleep(std::time::Duration::from_millis(150));
-        std::process::exit(0);
+    if request.method() == &Method::Get && docs::is_file_route(&path) {
+        docs::file_response(request);
+        return;
     }
+    // From here on, a running request keeps "quit / restart / close with the page" waiting.
+    let _busy = crate::app::Busy::enter();
     let method = request.method().clone();
     let result = library::route(&method, &path, &mut request)
         .or_else(|| device::route(&method, &path, &mut request))
@@ -103,7 +103,9 @@ pub fn handle(mut request: Request) {
         .or_else(|| reader::route(&method, &path, &mut request))
         .or_else(|| files::route(&method, &path, &mut request))
         .or_else(|| shelves::route(&method, &path, &mut request))
-        .or_else(|| connectors::route(&method, &path, &mut request));
+        .or_else(|| connectors::route(&method, &path, &mut request))
+        .or_else(|| docs::route(&method, &path, &mut request))
+        .or_else(|| tidy::route(&method, &path, &mut request));
     let Some(result) = result else {
         respond(
             request,
@@ -144,7 +146,7 @@ fn local_host(request: &Request) -> bool {
         .headers()
         .iter()
         .find(|header| header.field.equiv("Host"))
-        .map(|header| matches!(header.value.as_str(), "127.0.0.1:8766" | "localhost:8766"))
+        .map(|header| crate::app::host_allowed(header.value.as_str(), crate::app::port()))
         .unwrap_or(false)
 }
 fn same_origin(request: &Request) -> bool {
@@ -152,12 +154,7 @@ fn same_origin(request: &Request) -> bool {
         .headers()
         .iter()
         .find(|header| header.field.equiv("Origin"))
-        .map(|header| {
-            matches!(
-                header.value.as_str(),
-                "http://127.0.0.1:8766" | "http://localhost:8766"
-            )
-        })
+        .map(|header| crate::app::origin_allowed(header.value.as_str(), crate::app::port()))
         .unwrap_or(true)
 }
 fn respond(request: Request, status: StatusCode, body: serde_json::Value) {

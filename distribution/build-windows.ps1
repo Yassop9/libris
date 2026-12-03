@@ -38,6 +38,8 @@ if ($LASTEXITCODE) { throw 'build:css a échoué' }
 #    sont indisponibles sous Windows, voir docs\INSTALLATION.md).
 Copy-Item $Exe "$App\libris.exe"
 Copy-Item ui "$App\ui" -Recurse
+New-Item -ItemType Directory "$App\docs" | Out-Null
+foreach ($d in 'GUIDE', 'INSTALLATION', 'DEPANNAGE') { Copy-Item "docs\$d.md" "$App\docs\$d.md" }  # centre d'aide
 Copy-Item LICENSE "$App\LICENSE"
 Copy-Item THIRD_PARTY_NOTICES.md "$App\THIRD_PARTY_NOTICES.md"
 $LN = "$App\lnreader"

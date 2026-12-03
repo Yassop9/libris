@@ -5,6 +5,7 @@ import { refreshDeviceSummary } from "./device.js";
 import { updateThemeChoices } from "./theme.js";
 import { openMigration, releaseOldFolder } from "./migration.js";
 import { openFolder } from "./library-files.js";
+import { mountAppControls } from "./app-settings.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
@@ -184,6 +185,7 @@ function showMessage(root, message) {
 
 /** Version badge and "Quitter Libris" in Paramètres > À propos. */
 function initializeAbout() {
+  mountAppControls();
   const version = document.querySelector("[data-app-version]");
   if (version) {
     apiGet("/api/app").then((app) => { version.textContent = `Préversion · ${app.version}`; }).catch(() => {});
@@ -196,7 +198,7 @@ function initializeAbout() {
       danger: true,
     });
     if (!confirmed) return;
-    await apiPost("/api/app/quit").catch(() => {});
+    try { await apiPost("/api/app/quit"); } catch (error) { return toast(error.message, "error"); }
     document.body.innerHTML = "<p style='padding:2rem;font-family:sans-serif'>Libris est arrêté. Tu peux fermer cet onglet.</p>";
   });
 }

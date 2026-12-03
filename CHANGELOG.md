@@ -25,6 +25,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - Connecteurs : téléchargement réel d’un livre (HTTPS public, 200 Mo, signature EPUB/PDF/CBZ vérifiée) importé dans la bibliothèque avec signalement des doublons ; favori Anna’s Archive.
 - Light novels : sources activables et vérifiables, recherche parallèle sur toutes les sources actives, chapitres déjà exportés, limite de 500 chapitres, isolation Windows (AppContainer et objet Job).
 - Variable `LIBRIS_SUWAYOMI_DATA` (dossier de données de Suwayomi).
+- Application : redémarrage depuis les réglages, arrêt automatique à la fermeture de la page (`--auto-quit`, `LIBRIS_AUTO_QUIT`, réglage ; désactivé par défaut), écran d’accueil du premier lancement, port configurable (`--port`, `LIBRIS_PORT`) avec contrôles d’hôte et d’origine inchangés en rigueur, vérification manuelle des mises à jour (aucun téléchargement), mode démonstration (`--demo`) et test de fumée (`--smoke-test`).
+- Centre d’aide : documentation de `docs/` rendue en Markdown sûr (HTML échappé, chemins confinés, images relatives) et livrée dans les paquets macOS et Windows.
+- « Ranger dans ma bibliothèque » : déplace les fichiers d’une série vers un dossier d’étagère, avec aperçu, confirmation et création d’étagère.
 - Documentation, guide, modèles d’issues et de pull requests, licences tierces.
 
 ### Modifié

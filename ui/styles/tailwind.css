@@ -826,3 +826,21 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .storage-subtitle { margin: 18px 0 8px; font-size: 14px; }
 .recent-searches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .recent-searches h2 { margin: 0 8px 0 0; font-size: 14px; }
+
+.demo-banner { position: sticky; top: 0; z-index: 50; padding: 6px 12px; text-align: center; font-size: 12px; font-weight: 600; background: #b45309; color: #fff; }
+.check-row { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+.check-row small { display: block; color: var(--muted); }
+.docs-article { padding: 20px; line-height: 1.6; font-size: 14px; }
+.docs-article h1 { font-size: 22px; margin: 0 0 12px; }
+.docs-article h2 { font-size: 17px; margin: 22px 0 8px; }
+.docs-article h3, .docs-article h4 { font-size: 14px; margin: 16px 0 6px; }
+.docs-article p, .docs-article ul, .docs-article ol, .docs-article pre, .docs-article table, .docs-article blockquote { margin: 0 0 12px; }
+.docs-article ul, .docs-article ol { padding-left: 22px; }
+.docs-article code { font-family: ui-monospace, monospace; font-size: 12.5px; background: var(--surface-2, rgb(127 127 127 / .15)); padding: 1px 5px; border-radius: 4px; }
+.docs-article pre { overflow: auto; padding: 12px; border-radius: var(--radius); background: rgb(127 127 127 / .12); }
+.docs-article pre code { background: none; padding: 0; }
+.docs-article table { border-collapse: collapse; }
+.docs-article th, .docs-article td { border: 1px solid var(--border); padding: 4px 10px; text-align: left; }
+.docs-article blockquote { padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted); }
+.docs-article img { max-width: 100%; }
+.docs-article a { text-decoration: underline; }

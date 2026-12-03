@@ -1,8 +1,9 @@
+<!-- catégorie : Dépannage -->
 # Dépannage et FAQ
 
 ## Le port 8766 est déjà utilisé
 
-Libris écoute sur `127.0.0.1:8766` et ce port n’est pas configurable. Une autre instance de Libris tourne sans doute déjà : ferme-la (Ctrl+C dans son terminal), puis relance. Sur macOS : `lsof -i :8766` indique le processus.
+Libris écoute sur `127.0.0.1:8766` par défaut ; `--port N` ou `LIBRIS_PORT` en choisit un autre (1024 à 65535). Une autre instance de Libris tourne sans doute déjà : ferme-la (Ctrl+C dans son terminal), puis relance. Sur macOS : `lsof -i :8766` indique le processus.
 
 ## Ma liseuse n’est pas détectée
 

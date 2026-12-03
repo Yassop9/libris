@@ -1,3 +1,4 @@
+<!-- catégorie : Sécurité -->
 # Signature, notarisation et avertissements de sécurité
 
 Les installateurs publiés sur GitHub Releases sont construits par GitHub Actions à partir du code de ce dépôt, avec une empreinte SHA-256 par fichier (`SHA256SUMS.txt`). Ils ne sont **pas signés par un certificat de développeur** : macOS et Windows ne peuvent pas confirmer leur éditeur et affichent un avertissement au premier lancement. Ce n'est pas un défaut de l'application, mais ce n'est pas une garantie non plus : télécharge uniquement depuis la page Releases du projet et compare l'empreinte.

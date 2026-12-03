@@ -50,13 +50,13 @@ struct DeleteRequest {
 }
 
 #[derive(Deserialize)]
-struct MoveRequest {
-    source_id: String,
-    relative_path: PathBuf,
-    dest_source_id: String,
+pub(super) struct MoveRequest {
+    pub(super) source_id: String,
+    pub(super) relative_path: PathBuf,
+    pub(super) dest_source_id: String,
     #[serde(default)]
-    folder: String,
-    name: String,
+    pub(super) folder: String,
+    pub(super) name: String,
 }
 
 #[derive(Deserialize)]
@@ -78,21 +78,21 @@ struct OpenRequest {
     folder: Option<String>,
 }
 
-struct Located {
+pub(super) struct Located {
+    pub(super) path: PathBuf,
+    pub(super) vivlio: bool,
     source_id: String,
     relative: PathBuf,
     root: PathBuf,
-    path: PathBuf,
-    vivlio: bool,
 }
 
-fn setup() -> Result<(AppConfig, Option<PathBuf>), String> {
+pub(super) fn setup() -> Result<(AppConfig, Option<PathBuf>), String> {
     let config = AppConfig::load().map_err(|e| e.to_string())?;
     let vivlio = discover_vivlio(config.vivlio_path.as_deref());
     Ok((config, vivlio))
 }
 
-fn locate(
+pub(super) fn locate(
     config: &AppConfig,
     vivlio: Option<&Path>,
     source: &str,
@@ -121,7 +121,14 @@ fn locator(l: &Located) -> Locator {
     }
 }
 
-fn log(kind: &str, title: &str, status: Status, path: &str, outcome: &str, message: String) {
+pub(super) fn log(
+    kind: &str,
+    title: &str,
+    status: Status,
+    path: &str,
+    outcome: &str,
+    message: String,
+) {
     if let Ok(dir) = data_dir() {
         let detail = Detail {
             path: path.into(),
@@ -301,7 +308,7 @@ fn work_id(
     item_of(&catalog, source, relative).map(|i| i.id.clone())
 }
 
-fn move_book(request: MoveRequest) -> ApiResult {
+pub(super) fn move_book(request: MoveRequest) -> ApiResult {
     static MOVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one_at_a_time = MOVING.lock().unwrap_or_else(|p| p.into_inner());
     let (config, vivlio) = setup()?;

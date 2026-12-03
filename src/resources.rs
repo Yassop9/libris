@@ -48,6 +48,20 @@ pub fn ui_dir() -> Result<PathBuf, String> {
     })
 }
 
+/// Folder of the user documentation (`GUIDE.md`…) shown by the help center, if shipped.
+pub fn docs_dir() -> Option<PathBuf> {
+    first_with(
+        candidates(
+            "LIBRIS_DOCS_DIR",
+            exe_dir().as_deref(),
+            "docs",
+            "docs",
+            "docs",
+        ),
+        "GUIDE.md",
+    )
+}
+
 /// Light-novel engine folder. When nothing is installed, returns the first candidate so the
 /// "dependencies missing" hint still names a sensible path.
 pub fn lnreader_dir() -> PathBuf {
