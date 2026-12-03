@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Même dessin que l'icône du Gestionnaire Vivlio : une liseuse et trois lignes sur un dégradé corail. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f29461"/>
+      <stop offset="1" stop-color="#ad4a66"/>
+    </linearGradient>
+    <linearGradient id="h" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#g)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#h)"/>
+  <g fill="none" stroke="#fff" stroke-opacity=".97" stroke-width="46" stroke-linecap="round">
+    <rect x="322" y="232" width="380" height="560" rx="62"/>
+    <path d="M402 382h220M402 482h220M402 582h140"/>
+  </g>
+</svg>

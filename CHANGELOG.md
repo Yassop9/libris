@@ -17,6 +17,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Ajouté
 
+- Logo du Gestionnaire Vivlio (liseuse sur dégradé corail) : icône de l’application macOS, logo de la barre latérale et icône de l’onglet du navigateur (SVG, PNG et icône d’écran d’accueil).
+
 - Barre latérale repliable en rail d’icônes (bouton en haut à gauche, choix mémorisé, infobulles, accessible au clavier et aux lecteurs d’écran).
 - Bas de la barre latérale : espace libre de chaque disque (dossiers de la bibliothèque, Vivlio, cet ordinateur), en jaune au-delà de 85 % et en rouge au-delà de 95 %.
 

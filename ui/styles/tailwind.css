@@ -104,7 +104,8 @@ a { color: inherit; }
 
 
 .brand { display: flex; align-items: center; gap: 11px; padding: 3px 8px 26px; text-decoration: none; }
-.brand-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 12px; background: linear-gradient(145deg, var(--accent), #bf6277); color: #fff; font-size: 18px; font-weight: 750; box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
+.brand-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 12px; background: linear-gradient(135deg, #f29461, #ad4a66); color: #fff; box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
+.brand-mark svg { width: 22px; height: 22px; }
 .brand-copy, .profile > span:nth-child(2) { display: grid; min-width: 0; }
 .brand-copy strong { font-size: 16px; letter-spacing: -.03em; }
 .brand-copy small, .profile small { color: var(--faint); font-size: 13px; }
