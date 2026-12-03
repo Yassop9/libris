@@ -82,17 +82,36 @@ fn statistics() -> Result<serde_json::Value, String> {
     }))
 }
 
+/// Where the old Gestionnaire Vivlio kept its data. An isolated profile (`LIBRIS_DATA_DIR`: tests,
+/// demo) never picks up the user's real history unless `GV_MANGAS` names it explicitly.
+fn legacy_root(
+    explicit: Option<std::ffi::OsString>,
+    isolated: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<std::path::PathBuf> {
+    if let Some(dir) = explicit.filter(|d| !d.is_empty()) {
+        return Some(dir.into());
+    }
+    if isolated.is_some_and(|d| !d.is_empty()) {
+        return None;
+    }
+    home.map(|home| std::path::Path::new(&home).join("Mangas"))
+}
+
 /// Imports, read only, what the old Gestionnaire Vivlio kept on the Mac: its KOReader copy
 /// and its Tachimanga archive (where the history since February 2025 lives). Once per run;
 /// both merges are idempotent.
 pub(super) fn import_legacy_once(data_dir: &std::path::Path) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let root = std::env::var_os("GV_MANGAS")
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join("Mangas"))
-            });
+        let Some(root) = legacy_root(
+            std::env::var_os("GV_MANGAS"),
+            std::env::var_os("LIBRIS_DATA_DIR"),
+            std::env::var_os("HOME"),
+        ) else {
+            return;
+        };
+        let root = Some(root);
         let Some(legacy) = root.map(|root| root.join(".cache")) else {
             return;
         };
@@ -198,4 +217,24 @@ fn works_breakdown(
         })
         .collect();
     Ok(build(&books, &tm, &item_titles))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::legacy_root;
+    use std::path::PathBuf;
+
+    #[test]
+    fn isolated_profiles_never_import_the_real_legacy_history() {
+        let some = |s: &str| Some(std::ffi::OsString::from(s));
+        assert_eq!(
+            legacy_root(None, None, some("/h")),
+            Some(PathBuf::from("/h/Mangas"))
+        );
+        assert_eq!(legacy_root(None, some("/tmp/profil"), some("/h")), None);
+        assert_eq!(
+            legacy_root(some("/m"), some("/tmp/profil"), some("/h")),
+            Some(PathBuf::from("/m"))
+        );
+    }
 }
