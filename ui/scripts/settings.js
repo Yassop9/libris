@@ -5,6 +5,7 @@ import { refreshDeviceSummary } from "./device.js";
 import { updateThemeChoices } from "./theme.js";
 import { openMigration, releaseOldFolder } from "./migration.js";
 import { openFolder } from "./library-files.js";
+import { mountEpubBackups, mountOptimSettings } from "./epub-optim.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
@@ -115,6 +116,8 @@ export async function initializeSettings() {
     const button = event.target.closest("[data-open-folder]");
     if (button) withBusy(button, "Ouverture…", () => openFolder(button.dataset.openFolder));
   });
+  mountOptimSettings(document.querySelector("#optim-form"));
+  mountEpubBackups(document.querySelector("#epub-backups"));
 
   try {
     await renderRoots();

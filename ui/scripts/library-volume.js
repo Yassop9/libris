@@ -1,6 +1,7 @@
 /** Volume page (`#library/<work>/<volume>`): cover, facts, reading state and actions. */
 import { apiGet, escapeHtml, formatRelative, formatSize, progressLabel } from "./api.js";
-import { macCopy, onReader, removeFromReader, send } from "./series-transfer.js";
+import { macCopy, onReader, removeFromReader, replaceOnReader, send } from "./series-transfer.js";
+import { openOptimizeDialog } from "./epub-optim.js";
 import { openShelvesDialog } from "./library-shelves.js";
 import { extensionOf, percentOf, progressBar, typeLabel, volumeCover } from "./library-volumes.js";
 import { toast, withBusy } from "./ui-kit.js";
@@ -13,6 +14,7 @@ export function renderVolumePage(container, item, volume, { onShelvesChange } = 
   const lastRead = volume.progress?.last_read_unix;
   const facts = [item.author, typeLabel(item), volume.format, formatSize(volume.size)].filter(Boolean);
   const onDevice = onReader(volume).length > 0;
+  const macEpub = volume.copies.find((copy) => copy.source_kind !== "vivlio" && extensionOf(copy.relative_path) === "epub");
   container.innerHTML = `<section class="volume-page card-surface">
     <span class="volume-page-cover">${volumeCover(volume, item)}</span>
     <div class="volume-page-info">
@@ -26,6 +28,8 @@ export function renderVolumePage(container, item, volume, { onShelvesChange } = 
         <button class="button" type="button" data-change-cover>Changer la couverture</button>
         ${macCopy(volume) && !onDevice ? `<button class="button" type="button" data-send disabled>Envoyer sur la Vivlio</button>` : ""}
         ${onDevice ? `<button class="button" type="button" data-remove disabled>Retirer de la liseuse</button>` : ""}
+        ${onDevice && macCopy(volume) ? `<button class="button" type="button" data-replace disabled title="Remplace le fichier de la liseuse par celui du Mac en gardant ta progression">Remplacer sur la liseuse</button>` : ""}
+        ${macEpub ? `<button class="button" type="button" data-optimize>Optimiser l’EPUB…</button>` : ""}
         <button class="button" type="button" data-shelf>Ajouter à une étagère</button>
       </div>
       <details class="volume-files" data-volume-files></details>
@@ -39,10 +43,13 @@ export function renderVolumePage(container, item, volume, { onShelvesChange } = 
 
   const sendButton = container.querySelector("[data-send]");
   const removeButton = container.querySelector("[data-remove]");
+  const replaceButton = container.querySelector("[data-replace]");
+  container.querySelector("[data-optimize]")?.addEventListener("click", () => openOptimizeDialog(macEpub));
+  replaceButton?.addEventListener("click", () => replaceOnReader(item, volume));
   // Both need the reader plugged in.
   apiGet("/api/device").then((device) => {
-    if (!device.connected) return [sendButton, removeButton].forEach((button) => button && (button.title = "Branche la Vivlio."));
-    [sendButton, removeButton].forEach((button) => button && (button.disabled = false));
+    if (!device.connected) return [sendButton, removeButton, replaceButton].forEach((button) => button && (button.title = "Branche la Vivlio."));
+    [sendButton, removeButton, replaceButton].forEach((button) => button && (button.disabled = false));
   }).catch(() => {});
   sendButton?.addEventListener("click", () => withBusy(sendButton, "Envoi…", async () => {
     try { await send(item, [volume]); } catch (error) { toast(error.message || String(error), "error"); }

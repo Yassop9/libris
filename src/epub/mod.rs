@@ -2,14 +2,16 @@
 //!
 //! The input file is never written: a new EPUB is produced, validated against the original
 //! (no visible text, image, link, TOC target or anchor lost) and only then moved into place.
-#![allow(dead_code)] // not wired into the API yet
 
+pub mod backup;
 pub(crate) mod book;
 mod css;
 mod dom;
 mod optim;
+pub mod options;
+pub mod positions;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod validate;
 
 use book::{resolve, Book, Opened};
@@ -20,6 +22,7 @@ use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+pub use options::Options;
 pub use validate::validate;
 
 #[derive(Debug, PartialEq)]
@@ -41,6 +44,8 @@ pub struct Report {
     pub changes: Vec<String>,
     /// Validator checks that passed.
     pub checks: Vec<String>,
+    /// Archive entries that were rewritten.
+    pub modified: Vec<String>,
 }
 
 impl Report {
@@ -49,11 +54,13 @@ impl Report {
             outcome,
             changes: vec![],
             checks: vec![],
+            modified: vec![],
         }
     }
 }
 
 /// True when the book already carries our stylesheet block.
+#[cfg(test)]
 pub fn is_normalized(path: &Path) -> bool {
     let Ok(Opened::Book(mut b)) = Book::open(path) else {
         return false;
@@ -110,7 +117,12 @@ fn write_zip(b: &mut Book, modified: &BTreeMap<String, Vec<u8>>, out: &Path) -> 
 
 /// Writes a normalised copy of `input` to `output` (never touches `input`).
 /// Err = failure (unreadable archive, validation refused, I/O): no output is left behind.
+#[cfg(test)]
 pub fn normalize(input: &Path, output: &Path) -> Result<Report, String> {
+    normalize_with(input, output, &Options::default())
+}
+
+pub fn normalize_with(input: &Path, output: &Path, opts: &Options) -> Result<Report, String> {
     if let (Ok(a), Ok(b)) = (fs::canonicalize(input), fs::canonicalize(output)) {
         if a == b {
             return Err("Le fichier de sortie ne doit pas être l'original.".into());
@@ -182,6 +194,7 @@ pub fn normalize(input: &Path, output: &Path) -> Result<Report, String> {
             css: &doc_rules,
             dims: &dims,
             has_sheet: !linked.is_empty(),
+            opts,
         };
         if optim::optimize(&mut root, &ctx, &mut j) > 0 {
             let mut out = prologue;
@@ -193,7 +206,7 @@ pub fn normalize(input: &Path, output: &Path) -> Result<Report, String> {
     for s in to_style {
         if let Some(d) = b.read(&s) {
             let before = String::from_utf8_lossy(&d).into_owned();
-            let after = css::with_block(&before);
+            let after = css::with_block(&before, opts);
             if after != before {
                 modified.insert(s, after.into_bytes());
             }
@@ -239,6 +252,7 @@ pub fn normalize(input: &Path, output: &Path) -> Result<Report, String> {
                 outcome: Outcome::Normalized,
                 changes,
                 checks,
+                modified: modified.keys().cloned().collect(),
             })
         }
         Err(e) => {

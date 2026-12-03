@@ -2,6 +2,7 @@
 use super::book::resolve;
 use super::css::{self, Rules};
 use super::dom::{is_block, norm, El, Node};
+use super::options::{Options, Spaces};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -20,6 +21,7 @@ pub struct Ctx<'a> {
     pub dims: &'a HashMap<String, (u32, u32)>,
     /// Without a linked stylesheet our rules would never apply, so class-based fixes are skipped.
     pub has_sheet: bool,
+    pub opts: &'a Options,
 }
 
 const OBJECTS: &[&str] = &[
@@ -198,7 +200,11 @@ fn stats(e: &El, css: &Rules, acc: &mut (usize, usize)) {
 
 /// Never guess: an isolated blank between two text paragraphs may be a scene break, so it stays
 /// unless the book puts one everywhere (conversion artefact).
-fn to_remove(runs: Vec<(Vec<usize>, Option<Cls>, Option<Cls>)>, systematic: bool) -> Vec<usize> {
+fn to_remove(
+    runs: Vec<(Vec<usize>, Option<Cls>, Option<Cls>)>,
+    systematic: bool,
+    mode: Spaces,
+) -> Vec<usize> {
     let mut out = vec![];
     for (v, before, after) in runs {
         let edge = before.is_none() || after.is_none();
@@ -206,10 +212,14 @@ fn to_remove(runs: Vec<(Vec<usize>, Option<Cls>, Option<Cls>)>, systematic: bool
             .iter()
             .flatten()
             .any(|c| matches!(c, Cls::Illustration | Cls::TextIllustration | Cls::Title));
-        if edge || near_media || (systematic && v.len() < 3) {
+        if edge || near_media || (v.len() < 3 && mode == Spaces::Tous) {
             out.extend(v);
-        } else if v.len() >= 2 {
+        } else if v.len() >= 3 {
             out.extend(&v[1..]); // keep a single blank, as a simulated blank page
+        } else if mode == Spaces::Adaptatif && systematic {
+            out.extend(v);
+        } else if mode == Spaces::Adaptatif && v.len() == 2 {
+            out.extend(&v[1..]);
         }
     }
     out
@@ -227,10 +237,10 @@ fn anchor(tag: &str, id: String) -> Node {
     Node::El(El::new(tag, &[("id", &id), ("class", "vivlio-ancre")]))
 }
 
-fn clean_blocks(e: &mut El, css: &Rules, systematic: bool, j: &mut Journal) -> usize {
+fn clean_blocks(e: &mut El, css: &Rules, systematic: bool, mode: Spaces, j: &mut Journal) -> usize {
     let mut n = 0;
     if is_container(e) {
-        let kill = to_remove(runs(e, css), systematic);
+        let kill = to_remove(runs(e, css), systematic, mode);
         if !kill.is_empty() {
             for (i, k) in std::mem::take(&mut e.kids).into_iter().enumerate() {
                 match (&k, kill.contains(&i)) {
@@ -249,7 +259,7 @@ fn clean_blocks(e: &mut El, css: &Rules, systematic: bool, j: &mut Journal) -> u
     }
     for k in &mut e.kids {
         if let Node::El(c) = k {
-            n += clean_blocks(c, css, systematic, j);
+            n += clean_blocks(c, css, systematic, mode, j);
         }
     }
     n
@@ -354,14 +364,19 @@ pub fn optimize(root: &mut El, ctx: &Ctx, j: &mut Journal) -> usize {
     let mut acc = (0, 0);
     stats(body, ctx.css, &mut acc);
     let systematic = acc.0 >= 8 && acc.1 as f64 >= 0.3 * acc.0 as f64;
-    let mut n = clean_blocks(body, ctx.css, systematic, j);
-    n += strip_trailing_br(body, j);
+    let mut n = clean_blocks(body, ctx.css, systematic, ctx.opts.spaces, j);
+    if ctx.opts.trailing_br {
+        n += strip_trailing_br(body, j);
+    }
     if ctx.has_sheet {
-        n += adapt_images(body, ctx, j);
-        if body
-            .classes()
-            .iter()
-            .any(|c| ctx.css.get(c).is_some_and(css::fixed_margin))
+        if ctx.opts.images {
+            n += adapt_images(body, ctx, j);
+        }
+        if ctx.opts.body_margins
+            && body
+                .classes()
+                .iter()
+                .any(|c| ctx.css.get(c).is_some_and(css::fixed_margin))
             && body.add_class("vivlio-corps")
         {
             j.margins += 1;

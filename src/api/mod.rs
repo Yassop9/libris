@@ -2,6 +2,7 @@ mod connectors;
 mod data;
 mod device;
 mod duplicates;
+mod epub_optim;
 mod files;
 mod library;
 mod lightnovels;
@@ -11,6 +12,7 @@ mod plugins;
 mod reader;
 mod retrieve;
 mod shelves;
+mod sidecars;
 mod stats;
 mod suwayomi;
 mod tachimanga;
@@ -92,6 +94,8 @@ pub fn handle(mut request: Request) {
         .or_else(|| stats::route(&method, &path, &mut request))
         .or_else(|| data::route(&method, &path, &mut request))
         .or_else(|| transfer::route(&method, &path, &mut request))
+        .or_else(|| sidecars::route(&method, &path, &mut request))
+        .or_else(|| epub_optim::route(&method, &path, &mut request))
         .or_else(|| retrieve::route(&method, &path, &mut request))
         .or_else(|| tachimanga::route(&method, &path, &mut request))
         .or_else(|| migration::route(&method, &path, &mut request))

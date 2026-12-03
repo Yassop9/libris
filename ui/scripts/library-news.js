@@ -1,6 +1,7 @@
 /** "Nouveaux chapitres": volumes and chapters on the Mac that the reader lacks, over the whole library. */
 import { apiGet, apiPost, escapeHtml, formatSize } from "./api.js";
 import { toast, withBusy } from "./ui-kit.js";
+import { trackJob } from "./jobs.js";
 
 const plural = (n, word) => `${n.toLocaleString("fr-FR")} ${word}${n > 1 ? "s" : ""}`;
 
@@ -14,20 +15,20 @@ function summaryText(news) {
   return parts.filter(Boolean).join(" · ");
 }
 
-async function sendSelected(news, entries) {
+/** Starts one background send job per work; each is followed in the live panel (cancellable). */
+async function sendSelected(entries, onDone) {
   const byItem = new Map();
   for (const entry of entries) {
     const list = byItem.get(entry.item_id) || [];
     list.push({ source_id: entry.source_id, relative_path: entry.relative_path });
     byItem.set(entry.item_id, list);
   }
-  const count = { Copied: 0, AlreadyPresent: 0, Failed: 0 };
   for (const [item_id, copies] of byItem) {
-    const report = await apiPost("/api/device/send", { item_id, copies, policy: "ignore", optimize_epub: false });
-    if (report.error) throw new Error(report.error);
-    for (const file of report.files) if (file.status in count) count[file.status] += 1;
+    // `optimize_epub` left out: the "optimiser à l'envoi" setting decides, as for every other send.
+    const { job_id: jobId } = await apiPost("/api/device/send", { item_id, copies, policy: "ignore" });
+    trackJob(jobId, onDone);
   }
-  return count;
+  return byItem.size;
 }
 
 function openDialog(news, onDone) {
@@ -55,10 +56,9 @@ function openDialog(news, onDone) {
     if (!picked.length) return toast("Choisis au moins un élément.", "error");
     withBusy(event.currentTarget, "Envoi…", async () => {
       try {
-        const count = await sendSelected(news, picked);
-        toast([count.Copied && `${count.Copied} envoyé(s)`, count.AlreadyPresent && `${count.AlreadyPresent} déjà présent(s)`, count.Failed && `${count.Failed} en échec`].filter(Boolean).join(" · ") || "Rien à envoyer.", count.Failed ? "error" : "success");
+        const jobs = await sendSelected(picked, onDone);
+        toast(`${jobs} envoi${jobs > 1 ? "s" : ""} lancé${jobs > 1 ? "s" : ""} : suis la progression dans le panneau des transferts.`, "success");
         dialog.close();
-        onDone();
       } catch (error) { toast(error.message || String(error), "error"); }
     });
   });

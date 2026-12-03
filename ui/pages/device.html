@@ -8,6 +8,22 @@
 <section id="device-overview" class="device-hero card-surface" aria-live="polite">
   <div class="empty-state">Recherche de la liseuse…</div>
 </section>
+<section class="content-section" id="device-jobs-section">
+  <div class="section-heading"><div><h2>Derniers transferts</h2><p>Envois, remplacements et optimisations : progression fichier par fichier, annulables.</p></div></div>
+  <div id="device-jobs" class="file-list" aria-live="polite"></div>
+</section>
+<section class="content-section" id="device-sync-section">
+  <div class="section-heading"><div><h2>Synchronisation Mac ↔ liseuse</h2><p>Compare les deux côtés par contenu (SHA-256) ; rien n’est retiré sans copie vérifiée.</p></div></div>
+  <div id="device-sync" aria-live="polite"></div>
+</section>
+<section class="content-section" id="device-sdr-section">
+  <div class="section-heading"><div><h2>Progression de lecture (.sdr)</h2><p>Repère les dossiers de progression KOReader mal placés ou sans livre. Aperçu d’abord ; rien n’est jamais supprimé.</p></div></div>
+  <div id="device-sdr"></div>
+</section>
+<section class="content-section" id="device-aside-section">
+  <div class="section-heading"><div><h2>Mis de côté sur la liseuse</h2><p>Anciennes versions, progressions rangées et réglages sauvegardés dans Libris/mis-de-cote.</p></div></div>
+  <div id="device-aside" class="file-list" aria-live="polite"></div>
+</section>
 <section class="content-section" id="device-plugins-section">
   <div class="section-heading">
     <div><h2>Extensions KOReader</h2><p>Installe ou mets à jour des extensions sur la liseuse. L’activation se fait dans KOReader &gt; Outils &gt; Extensions.</p></div>

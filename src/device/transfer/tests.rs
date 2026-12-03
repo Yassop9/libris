@@ -122,9 +122,8 @@ fn replace_sets_old_file_aside() {
 fn insufficient_space_refuses_batch() {
     let t = Tmp::new();
     let item = manga(t.mac("a.cbz", "hello"));
-    let report = send_with_space(&t.dev(), &[item], ConflictPolicy::Ignore, 2);
-    assert!(report.error.unwrap().contains("Espace insuffisant"));
-    assert!(report.files.is_empty());
+    let error = check_fits(&[item], 2).unwrap_err();
+    assert!(error.contains("Espace insuffisant"));
     assert!(!t.dev().join("Livres").exists());
 }
 
@@ -174,7 +173,7 @@ fn remove_deletes_only_with_identical_copy() {
     send_one(&t, &manga(src.clone()), ConflictPolicy::Ignore);
     let same_size_other = t.mac("fake.cbz", "HELLO");
     // Same size but different content: must not delete.
-    let out = remove(&t.dev(), REL, &[same_size_other]).unwrap();
+    let out = remove(&t.dev(), REL, &[same_size_other], true).unwrap();
     assert!(matches!(out, RemoveOutcome::SetAside { .. }));
     assert!(!t.dev().join(REL).exists());
     assert_eq!(
@@ -186,7 +185,7 @@ fn remove_deletes_only_with_identical_copy() {
 
     send_one(&t, &manga(src.clone()), ConflictPolicy::Ignore);
     assert_eq!(
-        remove(&t.dev(), REL, &[src]).unwrap(),
+        remove(&t.dev(), REL, &[src], true).unwrap(),
         RemoveOutcome::Deleted
     );
     assert!(!t.dev().join(REL).exists());
@@ -203,14 +202,20 @@ fn remove_refuses_escaping_paths() {
         "",
     ] {
         assert!(
-            remove(&t.dev(), rel, std::slice::from_ref(&outside)).is_err(),
+            remove(&t.dev(), rel, std::slice::from_ref(&outside), true).is_err(),
             "{rel}"
         );
     }
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(t.0.join("mac"), t.dev().join("lien")).unwrap();
-        assert!(remove(&t.dev(), "lien/secret.txt", std::slice::from_ref(&outside)).is_err());
+        assert!(remove(
+            &t.dev(),
+            "lien/secret.txt",
+            std::slice::from_ref(&outside),
+            true
+        )
+        .is_err());
     }
     assert!(outside.exists());
 }
@@ -229,4 +234,26 @@ fn timestamp_shape() {
     let s = fsops::timestamp();
     assert_eq!(s.len(), 15);
     assert_eq!(&s[8..9], "-");
+}
+
+#[test]
+fn removal_without_a_mac_copy_needs_confirmation_and_keeps_the_progress() {
+    let t = Tmp::new();
+    send_one(&t, &manga(t.mac("a.cbz", "hello")), ConflictPolicy::Ignore);
+    let sdr = t.dev().join("Livres/Mangas/One Piece/One Piece - T007.sdr");
+    fs::create_dir_all(&sdr).unwrap();
+    fs::write(sdr.join("metadata.cbz.lua"), "x").unwrap();
+    assert_eq!(
+        remove(&t.dev(), REL, &[], false).unwrap(),
+        RemoveOutcome::NeedsConfirmation
+    );
+    assert!(t.dev().join(REL).is_file(), "refusé : rien n'a bougé");
+    assert!(matches!(
+        remove(&t.dev(), REL, &[], true).unwrap(),
+        RemoveOutcome::SetAside { .. }
+    ));
+    assert!(
+        sdr.join("metadata.cbz.lua").is_file(),
+        "la progression n'est jamais touchée"
+    );
 }

@@ -11,6 +11,7 @@
   <nav class="settings-nav" aria-label="Sections des paramètres">
     <button type="button" class="selected" aria-current="true" data-scroll-to="library-settings">Bibliothèque</button
     ><button type="button" data-scroll-to="device-settings">Liseuse</button
+    ><button type="button" data-scroll-to="optim-settings">Optimisation EPUB</button
     ><button type="button" data-scroll-to="backup-settings">Sauvegardes</button
     ><button type="button" data-scroll-to="appearance-settings">Apparence</button
     ><button type="button" data-scroll-to="about-settings">À propos</button>
@@ -43,6 +44,15 @@
         <span data-icon="device-tablet" aria-hidden="true"></span> Choisir la liseuse
       </button>
       <a class="text-link" href="#device" data-page="device">Gérer les extensions KOReader dans Ma Vivlio</a>
+    </section>
+    <section class="settings-section" id="optim-settings">
+      <div>
+        <h2>Optimisation des EPUB</h2>
+        <p>Adapte les EPUB à l’écran de la liseuse (espaces artificiels, illustrations, marges). L’original n’est jamais modifié sans sauvegarde. Pour optimiser un livre précis, ouvre sa page dans la bibliothèque.</p>
+      </div>
+      <div id="optim-form" aria-live="polite"></div>
+      <h3>Originaux sauvegardés</h3>
+      <div id="epub-backups" class="file-list" aria-live="polite"></div>
     </section>
     <section class="settings-section" id="backup-settings">
       <div>

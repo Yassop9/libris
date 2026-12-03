@@ -28,6 +28,9 @@ pub(super) fn route(
         (Method::Post, "/api/device/plugins/uninstall") => {
             body::<NameRequest>(request).and_then(|r| remove(&r.name))
         }
+        (Method::Post, "/api/device/plugins/enable") => {
+            body::<EnableRequest>(request).and_then(|r| enable(&r.name, r.enabled))
+        }
         (Method::Get, "/api/device/rakuyomi") => rakuyomi_state(),
         (Method::Post, "/api/device/rakuyomi/settings") => {
             body::<RakuyomiRequest>(request).and_then(|r| rakuyomi_update(&r))
@@ -42,6 +45,13 @@ pub(super) fn route(
 #[derive(Deserialize)]
 struct NameRequest {
     name: String,
+}
+
+#[derive(Deserialize)]
+struct EnableRequest {
+    /// Plugin name without the `.koplugin` suffix.
+    name: String,
+    enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -161,6 +171,33 @@ fn remove(name: &str) -> super::ApiResult {
         }
         Err(message) => {
             log(title, Status::Failure, plugin.name, &message);
+            Err(message)
+        }
+    }
+}
+
+fn enable(name: &str, enabled: bool) -> super::ApiResult {
+    let root = connected_root()?;
+    let title = format!(
+        "{} de {name}",
+        if enabled {
+            "Activation"
+        } else {
+            "Désactivation"
+        }
+    );
+    match crate::device::plugins::set_enabled(&root, name, enabled) {
+        Ok(()) => {
+            log(
+                title,
+                Status::Success,
+                name,
+                "Réglages KOReader sauvegardés avant le changement.",
+            );
+            Ok(json!({"name": name, "enabled": enabled}))
+        }
+        Err(message) => {
+            log(title, Status::Failure, name, &message);
             Err(message)
         }
     }

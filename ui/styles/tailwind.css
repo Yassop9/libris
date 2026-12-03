@@ -826,3 +826,29 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .storage-subtitle { margin: 18px 0 8px; font-size: 14px; }
 .recent-searches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .recent-searches h2 { margin: 0 8px 0 0; font-size: 14px; }
+/* === Jobs, optimisation, progress tidy === */
+.job-panel { position: fixed; right: 20px; bottom: 20px; z-index: 45; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: 0 16px 40px rgb(0 0 0 / .3); }
+.job-panel-head { display: flex; align-items: center; justify-content: space-between; }
+.job-card { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
+.job-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.job-card small { color: var(--muted); }
+.job-card .button { justify-self: start; }
+.job-error { margin: 0; color: var(--red, #d33); }
+.job-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 26vh; overflow: auto; }
+.job-file { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.job-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-file .book-progress, .job-file small { grid-column: 1 / -1; }
+.optim-form { display: grid; gap: 12px; max-width: 560px; }
+.optim-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.optim-form label.inline { display: flex; align-items: center; gap: 8px; color: inherit; }
+.optim-form select { padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; }
+.optim-dialog { width: min(980px, calc(100vw - 32px)); }
+.optim-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.optim-compare figure { margin: 0; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.optim-compare iframe { width: 100%; height: 340px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+.optim-changes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.sdr-list { max-height: 40vh; overflow: auto; }
+.sdr-list label { display: flex; align-items: center; gap: 8px; }
+.sync-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.sync-list li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.sync-list .button { margin-left: auto; }

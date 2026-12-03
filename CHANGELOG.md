@@ -27,6 +27,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - Variable `LIBRIS_SUWAYOMI_DATA` (dossier de données de Suwayomi).
 - Documentation, guide, modèles d’issues et de pull requests, licences tierces.
 
+- Transferts : envois en tâches de fond avec progression par fichier, annulation propre (copie vers `.part`), liste des derniers transferts, « envoyer ce qui manque » et « libérer de la place » en lot.
+- Remplacement d’un livre sur la liseuse en gardant la progression KOReader (modes à côté du livre, `dir` et `hash`), ancien fichier mis de côté, transposition des positions de lecture après optimisation, vérification, restauration depuis `Libris/mis-de-cote`.
+- Rangement des dossiers de progression `.sdr` (aperçu, déplacement, mise de côté des orphelins, changement du réglage de KOReader).
+- Optimisation des EPUB : profils et réglages persistés, prévisualisation avant/après, copie ou remplacement avec original sauvegardé et restaurable, préparation en lot ; l’optimisation à l’envoi utilise ces réglages.
+- Retrait d’un livre sans copie sur le Mac : confirmation explicite, mise de côté restaurable.
+- Extensions KOReader : activer ou désactiver sans désinstaller, sauvegarde des réglages avant chaque changement.
+
 ### Modifié
 
 - Remplacement de l’interface de démonstration par un vrai gestionnaire.

@@ -12,6 +12,7 @@ pub struct AppConfig {
     pub vivlio_path: Option<PathBuf>,
     pub suwayomi_url: Option<String>,
     pub suwayomi_downloads: Option<PathBuf>,
+    pub epub_optim: crate::epub::options::Settings,
 }
 
 impl AppConfig {
@@ -89,6 +90,7 @@ impl Default for AppConfig {
             vivlio_path: None,
             suwayomi_url: None,
             suwayomi_downloads: None,
+            epub_optim: Default::default(),
         }
     }
 }
@@ -115,6 +117,7 @@ mod tests {
             vivlio_path: Some(PathBuf::from("/Volumes/Vivlio")),
             suwayomi_url: None,
             suwayomi_downloads: Some(PathBuf::from("/tmp/dl")),
+            epub_optim: Default::default(),
         };
 
         save_to(&path, &config).unwrap();

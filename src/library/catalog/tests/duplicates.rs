@@ -15,6 +15,7 @@ fn config_with_twins(temp: &TempDir) -> AppConfig {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     }
 }
 

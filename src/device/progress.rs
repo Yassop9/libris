@@ -300,7 +300,11 @@ fn collect_sidecars(base: &Path, directory: &Path, found: &mut HashMap<String, P
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_directory = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        if !is_directory || name.starts_with('.') || name == "applications" {
+        if !is_directory
+            || name.starts_with('.')
+            || name == "applications"
+            || (base == directory && name == "Libris")
+        {
             continue;
         }
         let path = entry.path();
@@ -326,7 +330,7 @@ fn collect_sidecars(base: &Path, directory: &Path, found: &mut HashMap<String, P
     }
 }
 
-fn metadata_folder_mode(koreader_root: &Path) -> io::Result<Option<String>> {
+pub(crate) fn metadata_folder_mode(koreader_root: &Path) -> io::Result<Option<String>> {
     let settings = match fs::read_to_string(koreader_root.join("settings.reader.lua")) {
         Ok(contents) => contents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -348,7 +352,7 @@ fn read_sdr(folder: &Path, metadata_name: &str) -> io::Result<Option<ReadingProg
     Ok(Some(parse_progress(&contents)))
 }
 
-fn parse_progress(contents: &str) -> ReadingProgress {
+pub(crate) fn parse_progress(contents: &str) -> ReadingProgress {
     let mut percent = None;
     let mut status = None;
     let mut modified = None;

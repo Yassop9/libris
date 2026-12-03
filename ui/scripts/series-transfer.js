@@ -1,12 +1,14 @@
 /** Send to / remove from the reader actions for a series and its volumes. */
 import { apiGet, apiPost, escapeHtml } from "./api.js";
+import { trackJob } from "./jobs.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
 export const onReader = (volume) => volume.copies.filter((copy) => copy.source_kind === "vivlio");
 export const macCopy = (volume) => volume.copies.find((copy) => copy.source_kind !== "vivlio");
+const extension = (copy) => String(copy.relative_path).split(".").at(-1).toLowerCase();
+const sameFormat = (volume) => extension(onReader(volume)[0]) === extension(macCopy(volume));
 const isEpub = (copy) => /\.epub$/i.test(copy.relative_path);
 const toRef = (copy) => ({ source_id: copy.source_id, relative_path: copy.relative_path });
-const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
 // Same refresh as the [data-refresh-page] buttons: reload the catalog and redraw the page.
 const refresh = () => {
@@ -15,26 +17,35 @@ const refresh = () => {
   else window.dispatchEvent(new HashChangeEvent("hashchange"));
 };
 
-function summary(report) {
-  if (report.error) return { text: report.error, tone: "error" };
-  const count = (status) => report.files.filter((file) => file.status === status).length;
-  const parts = [
-    count("Copied") && plural(count("Copied"), "envoyé"),
-    count("AlreadyPresent") && `${count("AlreadyPresent")} déjà présent`,
-    count("Skipped") && `${count("Skipped")} ignoré`,
-    count("Failed") && `${count("Failed")} en échec`,
-  ];
-  const optimized = report.files.filter((file) => file.optimization === "EPUB optimisé").length;
-  if (optimized) parts.push(`dont ${plural(optimized, "EPUB optimisé")}`);
-  return { text: parts.filter(Boolean).join(" · ") || "Rien à envoyer.", tone: count("Failed") ? "error" : "success" };
+/** Starts the send as a background job and follows it in the live panel (cancellable). */
+export async function send(item, volumes, { policy = "ignore", optimize } = {}) {
+  const copies = volumes.map(macCopy).filter(Boolean).map(toRef);
+  // `optimize` left out: the "optimiser à l'envoi" setting decides.
+  const body = { item_id: item.id, copies, policy };
+  if (optimize !== undefined) body.optimize_epub = optimize;
+  const { job_id: jobId } = await apiPost("/api/device/send", body);
+  trackJob(jobId, refresh);
 }
 
-export async function send(item, volumes, { policy = "ignore", optimize = false } = {}) {
-  const copies = volumes.map(macCopy).filter(Boolean).map(toRef);
-  const report = await apiPost("/api/device/send", { item_id: item.id, copies, policy, optimize_epub: optimize });
-  const { text, tone } = summary(report);
-  toast(text, tone);
-  refresh();
+/** Replaces the reader copy of `volume` by its Mac file (progress kept, old file set aside). */
+export async function replaceOnReader(item, volume) {
+  const reader = onReader(volume)[0];
+  const mac = macCopy(volume);
+  if (!reader || !mac) return false;
+  const ok = await confirmAction({
+    title: `Remplacer ${volume.label} sur la liseuse ?`,
+    message: "Le fichier du Mac prend la place de celui de la liseuse. La progression KOReader (page, annotations) est conservée et sauvegardée ; l’ancien fichier est mis de côté dans Libris/mis-de-cote, restaurable depuis Ma Vivlio. Ferme KOReader pendant l’opération.",
+    confirmLabel: "Remplacer",
+  });
+  if (!ok) return false;
+  try {
+    const { job_id: jobId } = await apiPost("/api/device/replace", { item_id: item.id, reader_path: reader.relative_path, source: toRef(mac) });
+    trackJob(jobId, refresh);
+    return true;
+  } catch (error) {
+    toast(error.message || String(error), "error");
+    return false;
+  }
 }
 
 export function mountSeriesTransfer(container, item, volumes) {
@@ -74,14 +85,16 @@ function openDialog(item, volumes) {
     const state = [reader && "sur la liseuse", mac && "sur le Mac"].filter(Boolean).join(" · ");
     return `<li class="transfer-row"><label><input type="checkbox" value="${index}" ${mac && !reader ? "checked" : ""} ${mac ? "" : "disabled"}>
       <span>${escapeHtml(volume.label)}</span></label><small>${escapeHtml(state)}</small>
+      ${reader && mac && sameFormat(volume) ? `<button class="text-link" type="button" data-replace="${index}">Remplacer sur la liseuse</button>` : ""}
       ${reader ? `<button class="text-link" type="button" data-remove="${index}">Retirer de la liseuse</button>` : ""}</li>`;
   }).join("");
   dialog.innerHTML = `<form method="dialog"><h2 id="transfer-title">Envoyer sur la Vivlio</h2>
     <ul class="transfer-list">${rows}</ul>
     <label class="transfer-field">Si un fichier différent existe déjà
       <select name="policy"><option value="ignore">Ignorer</option><option value="keep_both">Garder les deux</option><option value="replace">Remplacer (l’ancien est mis de côté)</option></select></label>
-    ${hasEpub ? `<label class="transfer-field transfer-check"><input type="checkbox" name="optimize"> Optimiser les EPUB pour KOReader</label>` : ""}
+    ${hasEpub ? `<label class="transfer-field transfer-check"><input type="checkbox" name="optimize"> Optimiser les EPUB pour KOReader (<a class="text-link" href="#settings" data-page="settings">réglages</a>)</label>` : ""}
     <div class="dialog-actions"><button class="button" value="cancel">Fermer</button>
+      ${hasEpub ? `<button class="button" type="button" data-prepare title="Prépare des copies optimisées (l’original ne change pas) : l’envoi suivant les utilise tout de suite.">Optimiser les EPUB cochés</button>` : ""}
       <button class="button button-primary" type="button" data-submit>Envoyer</button></div></form>`;
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener("close", () => dialog.remove());
@@ -100,6 +113,20 @@ function openDialog(item, volumes) {
     });
   });
 
+  dialog.querySelector("[data-prepare]")?.addEventListener("click", async () => {
+    const files = [...dialog.querySelectorAll("input[type=checkbox][value]:checked")]
+      .map((box) => macCopy(volumes[Number(box.value)])).filter((copy) => copy && isEpub(copy)).map(toRef);
+    if (!files.length) return toast("Coche au moins un tome EPUB sur le Mac.", "error");
+    try {
+      const { job_id: jobId } = await apiPost("/api/epub/optimize", { files, mode: "cache" });
+      trackJob(jobId);
+    } catch (error) { toast(error.message || String(error), "error"); }
+  });
+  const optimizeBox = dialog.querySelector("[name=optimize]");
+  if (optimizeBox) apiGet("/api/epub/settings").then((s) => { optimizeBox.checked = Boolean(s.auto); }).catch(() => {});
+  dialog.querySelectorAll("[data-replace]").forEach((button) => button.addEventListener("click", async () => {
+    if (await replaceOnReader(item, volumes[Number(button.dataset.replace)])) dialog.close();
+  }));
   dialog.querySelectorAll("[data-remove]").forEach((button) => button.addEventListener("click", async () => {
     if (await removeFromReader(item, volumes[Number(button.dataset.remove)])) dialog.close();
   }));
@@ -112,17 +139,29 @@ function openDialog(item, volumes) {
 export async function removeFromReader(item, volume) {
   const ok = await confirmAction({
     title: `Retirer ${volume.label} de la liseuse ?`,
-    message: "Le fichier n’est supprimé que s’il existe une copie identique sur le Mac. Sinon, il est mis de côté dans Libris/mis-de-cote sur la liseuse.",
+    message: "Le fichier n’est supprimé que s’il existe une copie identique sur le Mac. La progression de lecture (.sdr) n’est jamais touchée.",
     confirmLabel: "Retirer", danger: true,
   });
   if (!ok) return false;
   try {
-    let deleted = 0, aside = 0;
+    let deleted = 0, aside = 0, unconfirmed = [];
     for (const copy of onReader(volume)) {
       const { outcome } = await apiPost("/api/device/remove", { item_id: item.id, relative_path: copy.relative_path });
-      if (outcome === "Deleted") deleted += 1; else aside += 1;
+      if (outcome === "Deleted") deleted += 1;
+      else if (outcome === "NeedsConfirmation") unconfirmed.push(copy);
+      else aside += 1;
     }
-    toast([deleted && `${deleted} supprimé`, aside && `${aside} mis de côté`].filter(Boolean).join(" · "));
+    if (unconfirmed.length && await confirmAction({
+      title: "Aucune copie sur le Mac",
+      message: `${unconfirmed.length > 1 ? "Ces fichiers n’existent" : "Ce fichier n’existe"} que sur la liseuse. Il sera mis de côté dans Libris/mis-de-cote (restaurable depuis Ma Vivlio), pas supprimé.`,
+      confirmLabel: "Mettre de côté", danger: true,
+    })) {
+      for (const copy of unconfirmed) {
+        await apiPost("/api/device/remove", { item_id: item.id, relative_path: copy.relative_path, only_copy_ok: true });
+        aside += 1;
+      }
+    }
+    toast([deleted && `${deleted} supprimé`, aside && `${aside} mis de côté`, !deleted && !aside && "Rien retiré"].filter(Boolean).join(" · "));
     refresh();
     return true;
   } catch (error) {
