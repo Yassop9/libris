@@ -127,6 +127,7 @@ pub fn start(app_dir: &Path, data_dir: &Path, base_url: &str) -> Result<String, 
     .stdin(Stdio::null())
     .stdout(log)
     .stderr(err_log);
+    #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0); // survive our exit
     cmd.spawn()
         .map_err(|e| format!("Lancement de Suwayomi impossible : {e}"))?;

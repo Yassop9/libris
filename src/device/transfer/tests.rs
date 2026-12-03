@@ -207,8 +207,11 @@ fn remove_refuses_escaping_paths() {
             "{rel}"
         );
     }
-    std::os::unix::fs::symlink(t.0.join("mac"), t.dev().join("lien")).unwrap();
-    assert!(remove(&t.dev(), "lien/secret.txt", std::slice::from_ref(&outside)).is_err());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(t.0.join("mac"), t.dev().join("lien")).unwrap();
+        assert!(remove(&t.dev(), "lien/secret.txt", std::slice::from_ref(&outside)).is_err());
+    }
     assert!(outside.exists());
 }
 
