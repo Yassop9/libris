@@ -7,6 +7,7 @@ use crate::library::scanner::{scan_directory, BookFile};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,7 +43,12 @@ pub struct MacFile {
 fn name_key(path: &Path) -> String {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let ext = path.extension().unwrap_or_default().to_string_lossy();
-    format!("{}.{}", key(&stem), ext.to_lowercase())
+    // NFD first: macOS/reader file names may be NFC or NFD; `key` then drops the combining marks.
+    format!(
+        "{}.{}",
+        key(&stem.nfd().collect::<String>()),
+        ext.to_lowercase()
+    )
 }
 
 /// Every book file of the Mac library roots (metadata only; nothing is hashed here).
@@ -69,21 +75,34 @@ pub fn mac_index(roots: &[PathBuf]) -> Vec<MacFile> {
     files
 }
 
-/// `Present`: identical bytes (size, then full SHA-256) somewhere on the Mac.
+/// `Present`: identical bytes (size, then SHA-256) somewhere on the Mac.
 /// `Different`: same name but other content; returns that Mac file.
-pub fn classify(source: &Path, index: &[MacFile]) -> Result<(Status, Option<PathBuf>), String> {
+/// `full`: false = listing, metadata only (same name and size = present): no reads on the slow
+/// USB reader; true = copy time, full SHA-256, authoritative.
+pub fn classify(
+    source: &Path,
+    index: &[MacFile],
+    full: bool,
+) -> Result<(Status, Option<PathBuf>), String> {
     let size = fs::metadata(source).map_err(|e| e.to_string())?.len();
-    let mut digest = None;
-    for file in index.iter().filter(|f| f.size == size) {
-        let wanted = match &digest {
-            Some(d) => d,
-            None => digest.insert(sha256(source).map_err(|e| e.to_string())?),
-        };
-        if sha256(&file.path).is_ok_and(|d| &d == wanted) {
-            return Ok((Status::Present, Some(file.path.clone())));
+    let name = name_key(source);
+    if !full {
+        let same = index.iter().find(|f| f.size == size && f.name == name);
+        if let Some(f) = same {
+            return Ok((Status::Present, Some(f.path.clone())));
+        }
+    } else {
+        let mut digest = None;
+        for file in index.iter().filter(|f| f.size == size) {
+            let wanted = match &digest {
+                Some(d) => d,
+                None => digest.insert(sha256(source).map_err(|e| e.to_string())?),
+            };
+            if sha256(&file.path).is_ok_and(|d| &d == wanted) {
+                return Ok((Status::Present, Some(file.path.clone())));
+            }
         }
     }
-    let name = name_key(source);
     Ok(match index.iter().find(|f| f.name == name) {
         Some(f) => (Status::Different, Some(f.path.clone())),
         None => (Status::Absent, None),
@@ -178,7 +197,7 @@ fn one(
     if !source.is_file() {
         return Err("Fichier introuvable sur la liseuse.".into());
     }
-    let (status, existing) = classify(&source, index)?;
+    let (status, existing) = classify(&source, index, true)?;
     let mut note = String::new();
     let mut naming = Naming {
         keep_name: true,
@@ -296,11 +315,11 @@ mod tests {
         let diff = put(&s.livres, "x/Diff.epub", b"reader version");
         let new = put(&s.livres, "New.epub", b"new");
         let index = mac_index(&[s.mac.clone()]);
-        assert_eq!(classify(&same, &index).unwrap().0, Status::Present);
-        let (status, existing) = classify(&diff, &index).unwrap();
+        assert_eq!(classify(&same, &index, true).unwrap().0, Status::Present);
+        let (status, existing) = classify(&diff, &index, true).unwrap();
         assert_eq!(status, Status::Different);
         assert!(existing.unwrap().ends_with("Romans/Diff.epub"));
-        assert_eq!(classify(&new, &index).unwrap().0, Status::Absent);
+        assert_eq!(classify(&new, &index, true).unwrap().0, Status::Absent);
     }
 
     #[test]
@@ -398,5 +417,61 @@ mod tests {
         assert_eq!(entries[0].kind, "récupération");
         assert_eq!(entries[0].details.len(), 2);
         assert_eq!(entries[0].status, crate::journal::Status::Partial);
+    }
+
+    #[test]
+    fn quick_listing_matches_unicode_names_and_sizes() {
+        let s = setup("retrieve-quick");
+        put(&s.mac, "Pr\u{e9}f\u{e8}re.epub", b"same bytes");
+        put(&s.mac, "Other.epub", b"mac");
+        let same = put(&s.livres, "Pre\u{301}fe\u{300}re.EPUB", b"same bytes");
+        let diff = put(&s.livres, "other.epub", b"reader longer");
+        let new = put(&s.livres, "New.epub", b"new");
+        let index = mac_index(&[s.mac.clone()]);
+        assert_eq!(classify(&same, &index, false).unwrap().0, Status::Present);
+        assert_eq!(classify(&diff, &index, false).unwrap().0, Status::Different);
+        assert_eq!(classify(&new, &index, false).unwrap().0, Status::Absent);
+        // Other size, NFD name: matched by name, as different.
+        let other = put(
+            &s.livres,
+            "x/Pre\u{301}fe\u{300}re.epub",
+            b"diff bytes longer",
+        );
+        assert_eq!(
+            classify(&other, &index, false).unwrap().0,
+            Status::Different
+        );
+    }
+
+    /// Read-only timing on the real reader: `LIBRIS_ROOTS=/a:/b cargo test real_reader -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_reader_listing_time() {
+        let livres = Path::new("/Volumes/Vivlio/Livres");
+        let Some(roots) = std::env::var_os("LIBRIS_ROOTS") else {
+            return;
+        };
+        let t = std::time::Instant::now();
+        let roots: Vec<PathBuf> = std::env::split_paths(&roots).collect();
+        let index = mac_index(&roots);
+        println!("mac index {:?}", t.elapsed());
+        let scan = scan_directory(livres).unwrap();
+        println!("reader scan {:?}", t.elapsed());
+        let mut n = [0; 3];
+        for f in &scan.files {
+            match classify(&livres.join(&f.relative_path), &index, false)
+                .unwrap()
+                .0
+            {
+                Status::Present => n[0] += 1,
+                Status::Different => n[1] += 1,
+                Status::Absent => n[2] += 1,
+            }
+        }
+        println!(
+            "{} files, present/different/absent {n:?} in {:?}",
+            scan.files.len(),
+            t.elapsed()
+        );
     }
 }

@@ -43,7 +43,7 @@ fn books() -> super::ApiResult {
         .files
         .iter()
         .map(|file| {
-            let status = retrieve::classify(&livres.join(&file.relative_path), &index)
+            let status = retrieve::classify(&livres.join(&file.relative_path), &index, false)
                 .map_or(BookStatus::Absent, |(status, _)| status);
             json!({
                 "path": file.relative_path,
