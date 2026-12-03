@@ -11,6 +11,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11.0"
 tiny_http = "0.12"
+unicode-normalization = "0.1.26"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # Hashing, zip and XML parsing are far too slow unoptimized; keep our crate debuggable.

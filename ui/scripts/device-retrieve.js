@@ -91,6 +91,7 @@ export async function mountRetrieve() {
   });
 
   async function load(refresh) {
+    section.hidden = false;
     message("Lecture des livres de la liseuse…");
     try {
       const data = await apiGet("/api/device/books");
