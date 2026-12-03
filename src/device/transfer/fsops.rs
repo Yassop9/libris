@@ -32,13 +32,27 @@ pub fn identical(a: &Path, b: &Path) -> bool {
     ma.len() == mb.len() && matches!((sha256(a), sha256(b)), (Ok(x), Ok(y)) if x == y)
 }
 
-/// Copy to `<dest>.part`, fsync, verify the written bytes, then rename. The `.part` is removed on any error.
-pub fn copy_verified(src: &Path, dest: &Path, expected: &str) -> Result<(), String> {
+/// Error text of a copy stopped on request (the `.part` is gone).
+pub const CANCELLED: &str = "annulé";
+
+/// Receives the bytes written so far; returning false stops the copy.
+pub type Tick<'a> = &'a mut dyn FnMut(u64) -> bool;
+
+pub fn part_path(dest: &Path) -> PathBuf {
     let mut part = dest.as_os_str().to_owned();
     part.push(".part");
-    let part = PathBuf::from(part);
-    let result = write_and_check(src, &part, expected)
-        .and_then(|()| fs::rename(&part, dest).map_err(|e| e.to_string()));
+    PathBuf::from(part)
+}
+
+/// Copy to `<dest>.part`, fsync, verify the written bytes, then rename. The `.part` is removed on any error.
+pub fn copy_verified(src: &Path, dest: &Path, expected: &str) -> Result<(), String> {
+    copy_tracked(src, dest, expected, &mut |_| true)
+}
+
+pub fn copy_tracked(src: &Path, dest: &Path, expected: &str, tick: Tick) -> Result<(), String> {
+    let part = part_path(dest);
+    stage(src, &part, expected, tick)?;
+    let result = fs::rename(&part, dest).map_err(|e| e.to_string());
     if result.is_err() {
         let _ = fs::remove_file(&part);
     } else if let (Some(dir), Some(name)) = (dest.parent(), dest.file_name()) {
@@ -48,14 +62,35 @@ pub fn copy_verified(src: &Path, dest: &Path, expected: &str) -> Result<(), Stri
     result
 }
 
-fn write_and_check(src: &Path, part: &Path, expected: &str) -> Result<(), String> {
+/// Writes and verifies `part`; it is removed on any error (including a cancellation).
+pub fn stage(src: &Path, part: &Path, expected: &str, tick: Tick) -> Result<(), String> {
+    let result = write_and_check(src, part, expected, tick);
+    if result.is_err() {
+        let _ = fs::remove_file(part);
+    }
+    result
+}
+
+fn write_and_check(src: &Path, part: &Path, expected: &str, tick: Tick) -> Result<(), String> {
     let err = |e: io::Error| e.to_string();
     if let Some(dir) = part.parent() {
         fs::create_dir_all(dir).map_err(err)?;
     }
     let mut input = File::open(src).map_err(err)?;
     let mut out = File::create(part).map_err(err)?;
-    io::copy(&mut input, &mut out).map_err(err)?;
+    let mut buf = vec![0u8; 1 << 20];
+    let mut done = 0u64;
+    loop {
+        let n = input.read(&mut buf).map_err(err)?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buf[..n]).map_err(err)?;
+        done += n as u64;
+        if !tick(done) {
+            return Err(CANCELLED.into());
+        }
+    }
     out.flush().map_err(err)?;
     out.sync_all().map_err(err)?;
     drop(out);

@@ -33,6 +33,7 @@ fn copies_vivlio_progress_to_identical_local_copy() {
         vivlio_path: Some(vivlio.clone()),
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, Some(&vivlio));
@@ -74,6 +75,7 @@ fn quick_hash_collision_does_not_merge_different_files() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
     let catalog = build(&config, None);
 
@@ -95,6 +97,7 @@ fn reports_unavailable_roots() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);

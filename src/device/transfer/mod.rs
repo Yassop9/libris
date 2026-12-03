@@ -2,6 +2,7 @@
 
 pub(crate) mod fsops;
 pub(crate) mod naming;
+pub(crate) mod replace;
 #[cfg(test)]
 mod tests;
 
@@ -39,6 +40,8 @@ pub enum FileStatus {
     AlreadyPresent,
     Skipped,
     Failed,
+    /// Stopped on request; nothing partial is left on the reader.
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,6 +53,7 @@ pub struct FileReport {
     pub message: String,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TransferReport {
     /// Set when the whole batch was refused (e.g. not enough space).
@@ -64,15 +68,37 @@ pub enum RemoveOutcome {
     SetAside {
         destination: String,
     },
+    /// No identical Mac copy and the caller did not accept keeping it aside: nothing was touched.
+    NeedsConfirmation,
 }
 
-pub fn send(device_root: &Path, items: &[TransferItem], policy: ConflictPolicy) -> TransferReport {
-    match fs2::available_space(device_root) {
-        Ok(free) => send_with_space(device_root, items, policy, free),
-        Err(e) => refused(format!("Espace libre illisible sur la liseuse : {e}")),
+/// Watches a running transfer: progress in, cancellation out.
+pub trait Observer {
+    fn cancelled(&self) -> bool {
+        false
     }
+    fn bytes(&self, _done: u64) {}
 }
 
+#[cfg(test)]
+pub struct Silent;
+#[cfg(test)]
+impl Observer for Silent {}
+
+#[cfg(test)]
+pub fn send(device_root: &Path, items: &[TransferItem], policy: ConflictPolicy) -> TransferReport {
+    if let Err(error) = check_space(device_root, items) {
+        return refused(error);
+    }
+    let stamp = fsops::timestamp();
+    let files = items
+        .iter()
+        .map(|item| send_item(device_root, item, policy, &stamp, &Silent))
+        .collect();
+    TransferReport { error: None, files }
+}
+
+#[cfg(test)]
 fn refused(error: String) -> TransferReport {
     TransferReport {
         error: Some(error),
@@ -80,33 +106,36 @@ fn refused(error: String) -> TransferReport {
     }
 }
 
-fn send_with_space(
-    root: &Path,
-    items: &[TransferItem],
-    policy: ConflictPolicy,
-    free: u64,
-) -> TransferReport {
+/// Refuses the whole batch when it cannot fit; nothing is written.
+pub fn check_space(root: &Path, items: &[TransferItem]) -> Result<(), String> {
+    let free = fs2::available_space(root)
+        .map_err(|e| format!("Espace libre illisible sur la liseuse : {e}"))?;
+    check_fits(items, free)
+}
+
+fn check_fits(items: &[TransferItem], free: u64) -> Result<(), String> {
     let needed: u64 = items
         .iter()
         .filter_map(|i| std::fs::metadata(&i.source).ok())
         .map(|m| m.len())
         .sum();
     if needed > free {
-        return refused(format!(
+        return Err(format!(
             "Espace insuffisant sur la liseuse : {} Mo nécessaires, {} Mo libres. Rien n'a été envoyé.",
             needed.div_ceil(1_000_000),
             free / 1_000_000
         ));
     }
-    let stamp = fsops::timestamp();
-    let files = items
-        .iter()
-        .map(|item| send_one(root, item, policy, &stamp))
-        .collect();
-    TransferReport { error: None, files }
+    Ok(())
 }
 
-fn send_one(root: &Path, item: &TransferItem, policy: ConflictPolicy, stamp: &str) -> FileReport {
+pub fn send_item(
+    root: &Path,
+    item: &TransferItem,
+    policy: ConflictPolicy,
+    stamp: &str,
+    obs: &dyn Observer,
+) -> FileReport {
     let rel = naming::dest_relative(item);
     let report = |dest: &Path, status, message: &str| FileReport {
         source: item.source.clone(),
@@ -157,27 +186,55 @@ fn send_one(root: &Path, item: &TransferItem, policy: ConflictPolicy, stamp: &st
         }
     }
     let rel = dest.strip_prefix(root).unwrap_or(&dest);
-    match fsops::copy_verified(&item.source, &dest, &hash) {
+    let mut tick = |done| {
+        obs.bytes(done);
+        !obs.cancelled()
+    };
+    match fsops::copy_tracked(&item.source, &dest, &hash, &mut tick) {
         Ok(()) => report(rel, FileStatus::Copied, "Envoyé et vérifié"),
+        Err(e) if e == fsops::CANCELLED => {
+            report(rel, FileStatus::Cancelled, "Annulé : aucun fichier partiel")
+        }
         Err(e) => report(rel, FileStatus::Failed, &format!("Échec de la copie : {e}")),
     }
 }
 
-/// Delete a device file only if a Mac copy has the same full SHA-256; otherwise set it aside.
+fn locate_file(device_root: &Path, device_relative_path: &str) -> Result<PathBuf, String> {
+    let path = fsops::safe_join(device_root, device_relative_path)?;
+    if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+        Ok(path)
+    } else {
+        Err(format!(
+            "Fichier introuvable sur la liseuse : {device_relative_path}"
+        ))
+    }
+}
+
+/// Deletes a device file whose content is already proven safe elsewhere (see `remove`).
+pub fn remove_proven(
+    device_root: &Path,
+    device_relative_path: &str,
+) -> Result<RemoveOutcome, String> {
+    let path = locate_file(device_root, device_relative_path)?;
+    std::fs::remove_file(&path).map_err(|e| format!("Suppression impossible : {e}"))?;
+    Ok(RemoveOutcome::Deleted)
+}
+
+/// Delete a device file only if a Mac copy has the same full SHA-256; otherwise set it aside,
+/// but only when `allow_aside` (the explicit "it exists only on the reader" confirmation).
+/// The sidecar (reading progress) is never touched.
 pub fn remove(
     device_root: &Path,
     device_relative_path: &str,
     mac_copies: &[PathBuf],
+    allow_aside: bool,
 ) -> Result<RemoveOutcome, String> {
-    let path = fsops::safe_join(device_root, device_relative_path)?;
-    if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
-        return Err(format!(
-            "Fichier introuvable sur la liseuse : {device_relative_path}"
-        ));
-    }
+    let path = locate_file(device_root, device_relative_path)?;
     if mac_copies.iter().any(|copy| fsops::identical(copy, &path)) {
-        std::fs::remove_file(&path).map_err(|e| format!("Suppression impossible : {e}"))?;
-        return Ok(RemoveOutcome::Deleted);
+        return remove_proven(device_root, device_relative_path);
+    }
+    if !allow_aside {
+        return Ok(RemoveOutcome::NeedsConfirmation);
     }
     let moved = fsops::set_aside(device_root, &path, &fsops::timestamp())?;
     Ok(RemoveOutcome::SetAside {

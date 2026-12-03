@@ -63,14 +63,6 @@ fn split_unit(tok: &str) -> Option<(f64, &str)> {
     Some((tok[..i].parse().ok()?, &tok[i..]))
 }
 
-pub fn fixed_size(d: &HashMap<String, String>) -> bool {
-    ["width", "height"].iter().any(|k| {
-        d.get(*k)
-            .and_then(|v| split_unit(v.trim()))
-            .is_some_and(|(_, u)| matches!(u, "pt" | "px" | "in" | "cm" | "mm" | "pc"))
-    })
-}
-
 pub fn fixed_margin(d: &HashMap<String, String>) -> bool {
     const KEYS: [&str; 6] = [
         "margin",
@@ -89,11 +81,15 @@ pub fn fixed_margin(d: &HashMap<String, String>) -> bool {
         })
 }
 
-pub fn block() -> String {
+pub fn block(opts: &super::options::Options) -> String {
+    let height = opts
+        .max_height
+        .as_ref()
+        .map_or(String::new(), |h| format!(" max-height: {h} !important;"));
     [
         "",
         MARKER,
-        "img.vivlio-illu { display: block !important; float: none !important; width: auto !important; height: auto !important; max-width: 100% !important; max-height: 82vh !important; margin: 0.6em auto !important; }",
+        &format!("img.vivlio-illu {{ display: block !important; float: none !important; width: auto !important; height: auto !important; max-width: 100% !important;{height} margin: 0.6em auto !important; }}"),
         ".vivlio-bloc-illu { text-indent: 0 !important; text-align: center !important; height: auto !important; width: auto !important; float: none !important; margin: 0.4em 0 !important; }",
         "body.vivlio-corps { margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }",
         ".vivlio-ancre { margin: 0 !important; padding: 0 !important; height: 0 !important; line-height: 0 !important; font-size: 0 !important; }",
@@ -104,7 +100,7 @@ pub fn block() -> String {
 }
 
 /// Appends (or replaces) the marked block at the end: two passes give the same result.
-pub fn with_block(css: &str) -> String {
+pub fn with_block(css: &str, opts: &super::options::Options) -> String {
     let mut css = css.to_string();
     if let Some(i) = css.find(START) {
         let tail = css[i..]
@@ -112,7 +108,7 @@ pub fn with_block(css: &str) -> String {
             .map_or(String::new(), |j| css[i + j + END.len()..].to_string());
         css = css[..i].trim_end_matches('\n').to_string() + &tail;
     }
-    css.trim_end_matches('\n').to_string() + "\n" + &block()
+    css.trim_end_matches('\n').to_string() + "\n" + &block(opts)
 }
 
 /// (width, height) of PNG / GIF / JPEG / WebP (VP8, VP8X) data.

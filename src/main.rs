@@ -6,6 +6,7 @@ mod config;
 mod connectors;
 mod device;
 mod epub;
+mod jobs;
 mod journal;
 mod library;
 mod lightnovel;

@@ -15,6 +15,7 @@ fn groups_exact_copies_across_sources() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -41,6 +42,7 @@ fn keeps_same_title_in_different_series_separate() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -66,6 +68,7 @@ fn groups_series_names_with_precomposed_and_decomposed_accents() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -95,6 +98,7 @@ fn groups_numbered_book_files_as_one_series_work() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -135,6 +139,7 @@ fn groups_series_names_with_issue_and_bracket_number_styles() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -175,6 +180,7 @@ fn keeps_hors_series_out_of_the_numbered_volume_group() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -213,6 +219,7 @@ fn groups_epubs_from_explicit_series_metadata() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -254,6 +261,7 @@ fn explicit_series_groups_volumes_with_different_author_metadata() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -275,6 +283,7 @@ fn groups_mixed_comic_and_pdf_volumes_together() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
@@ -296,6 +305,7 @@ fn catalog_generates_an_opaque_cover_url_for_unicode_paths() {
         vivlio_path: None,
         suwayomi_url: None,
         suwayomi_downloads: None,
+        epub_optim: Default::default(),
     };
 
     let catalog = build(&config, None);
