@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8875b"/>
+      <stop offset="1" stop-color="#bf6277"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="190" fill="url(#g)"/>
+  <!-- Lettre « L » dessinée en tracé : le rendu ne dépend d'aucune police installée -->
+  <path d="M385 290 h92 v332 h192 v92 H385 z" fill="#fff"/>
+</svg>

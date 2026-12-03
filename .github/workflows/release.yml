@@ -1,0 +1,197 @@
+# Construit et vérifie les applications macOS et Windows ; prépare une Release en BROUILLON pour un tag vX.Y.Z.
+#   - Pull Request ou lancement manuel : construction + tests d'installation, fichiers disponibles en « artefacts ».
+#   - Tag vX.Y.Z : idem, puis Release brouillon (jamais publiée automatiquement : relis-la et publie-la à la main).
+name: Distributions
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distributions-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.arch }} (DMG)
+    strategy:
+      fail-fast: false
+      matrix:
+        # x86_64 est compilé en croisé sur Apple Silicon (SQLite est embarqué : aucune bibliothèque externe).
+        arch: [arm64, x86_64]
+    runs-on: macos-14
+    timeout-minutes: 45
+    env:
+      LIBRIS_BUNDLE_NODE: '1'   # Node.js officiel (SHA-256 vérifié) pour les light novels
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Version cohérente (fichier VERSION, Cargo.toml, tag)
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          test "$V" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" || { echo "VERSION et Cargo.toml diffèrent"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME différent de VERSION $V"; exit 1; }; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Construction
+        run: ./distribution/build-macos.sh ${{ matrix.arch }}
+      - name: Vérification du paquet (signature locale, contenu, aucune donnée personnelle)
+        run: |
+          APP=build/Libris.app
+          codesign --verify --deep --strict "$APP"
+          codesign -dv "$APP" 2>&1 | grep -q 'Signature=adhoc'
+          test -x "$APP/Contents/MacOS/libris"
+          test -f "$APP/Contents/Resources/ui/index.html"
+          test -f "$APP/Contents/Resources/lnreader/engine.js"
+          test -d "$APP/Contents/Resources/lnreader/node_modules/cheerio"
+          test -x "$APP/Contents/Resources/lnreader/node/bin/node"
+          lipo -archs "$APP/Contents/MacOS/libris" | grep -qx "${{ matrix.arch }}"
+          if find "$APP" \( -iname '*.cbz' -o -iname '*.cbr' -o -iname '*.epub' -o -iname '*.sdr' -o -name 'config.json' -o -name 'journal.json' -o -name 'notes.json' -o -iname '*backup*' -o -name '.env' \) | grep .; then echo 'Fichier personnel dans le paquet'; exit 1; fi
+          test "$(strings "$APP/Contents/MacOS/libris" | grep -c '/Users/' || true)" = 0
+          if otool -L "$APP/Contents/Resources/lnreader/node/bin/node" | grep -E 'homebrew|/usr/local/'; then echo 'Node dépend de bibliothèques locales'; exit 1; fi
+      - name: Installation depuis le DMG, dans /Applications
+        run: |
+          hdiutil attach build/Libris-$VERSION-macOS-${{ matrix.arch }}.dmg -mountpoint /tmp/dmg -nobrowse
+          cp -R /tmp/dmg/Libris.app /Applications/
+          hdiutil detach /tmp/dmg
+      - name: Test de fumée de l'application installée
+        run: |
+          PREFIX=""
+          if [ "${{ matrix.arch }}" = x86_64 ]; then
+            arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license >/dev/null 2>&1 || true
+            if arch -x86_64 /usr/bin/true 2>/dev/null; then PREFIX="arch -x86_64"; else echo "::warning::Rosetta indisponible : test de fumée x86_64 ignoré"; exit 0; fi
+          fi
+          .github/scripts/smoke.sh /Applications/Libris.app/Contents/MacOS/libris "$VERSION" "$PREFIX"
+      - name: Empreinte SHA-256
+        working-directory: build
+        run: shasum -a 256 Libris-*.dmg | tee "Libris-$VERSION-macOS-${{ matrix.arch }}.dmg.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Libris-macOS-${{ matrix.arch }}
+          path: |
+            build/Libris-*-macOS-*.dmg
+            build/Libris-*-macOS-*.dmg.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Windows x64 (Setup.exe, portable)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Version cohérente (fichier VERSION, Cargo.toml, tag)
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          test "$V" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" || { echo "VERSION et Cargo.toml diffèrent"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME différent de VERSION $V"; exit 1; }; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Construction (exécutable, Setup, portable)
+        shell: pwsh
+        run: ./distribution/build-windows.ps1
+      - name: Vérification du paquet (contenu, aucune donnée personnelle)
+        run: |
+          test -f build/Libris/libris.exe
+          test -f build/Libris/ui/index.html
+          test -f build/Libris/lnreader/engine.js
+          if find build/Libris \( -iname '*.cbz' -o -iname '*.cbr' -o -iname '*.epub' -o -iname '*.sdr' -o -name 'config.json' -o -name 'journal.json' -o -name 'notes.json' -o -iname '*backup*' -o -name '.env' \) | grep .; then echo 'Fichier personnel dans le paquet'; exit 1; fi
+          tar -tf "build/Libris-$VERSION-Windows-x64-portable.zip" | grep -qE 'Libris[/\\]libris.exe'
+      - name: Installation silencieuse (utilisateur courant, sans droits administrateur)
+        shell: pwsh
+        run: |
+          $p = Start-Process "build\Libris-$env:VERSION-Windows-x64-Setup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/NORESTART','/LOG=build\installation.log' -PassThru -Wait
+          if ($p.ExitCode) { Get-Content build\installation.log -Tail 40; throw "installation : code $($p.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\Libris\libris.exe"
+          if (-not (Test-Path $exe)) { throw 'exécutable installé introuvable' }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Libris.lnk")) { throw 'raccourci du menu Démarrer absent' }
+          "EXE=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Test de fumée de l'application installée
+        run: .github/scripts/smoke.sh "$(cygpath -u "$EXE")" "$VERSION"
+      - name: Mise à jour par-dessus l'installation, puis désinstallation sans perte de données
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:APPDATA\Libris" | Out-Null
+          Set-Content "$env:APPDATA\Libris\config.json" '{"test": true}'
+          $p = Start-Process "build\Libris-$env:VERSION-Windows-x64-Setup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/NORESTART' -PassThru -Wait
+          if ($p.ExitCode) { throw "mise à jour : code $($p.ExitCode)" }
+          $dossier = "$env:LOCALAPPDATA\Programs\Libris"
+          $p = Start-Process "$dossier\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          Start-Sleep 3
+          if (Test-Path "$dossier\libris.exe") { throw 'programme encore présent après désinstallation' }
+          if (-not (Test-Path "$env:APPDATA\Libris\config.json")) { throw 'réglages supprimés par la désinstallation' }
+          'Mise à jour et désinstallation : données conservées.'
+      - name: Empreintes SHA-256
+        working-directory: build
+        run: |
+          for f in Libris-"$VERSION"-Windows-x64-Setup.exe Libris-"$VERSION"-Windows-x64-portable.zip; do sha256sum "$f" | tee "$f.sha256"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Libris-Windows-x64
+          path: |
+            build/Libris-*-Windows-x64-Setup.exe
+            build/Libris-*-Windows-x64-Setup.exe.sha256
+            build/Libris-*-Windows-x64-portable.zip
+            build/Libris-*-Windows-x64-portable.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Release en brouillon
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Le tag correspond à VERSION et à Cargo.toml
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME différent de VERSION $V"; exit 1; }
+          test "$V" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" || { echo "VERSION et Cargo.toml diffèrent"; exit 1; }
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          path: fichiers
+          merge-multiple: true
+      - name: Sommes de contrôle et notes de version
+        run: |
+          cd fichiers
+          sha256sum Libris-* | grep -v '\.sha256$' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" = 4 || { echo "4 fichiers attendus"; exit 1; }
+          cd ..
+          sed -e "s/{{VERSION}}/$VERSION/g" -e "s/{{TAG}}/$GITHUB_REF_NAME/g" -e "s#{{REPO}}#$GITHUB_REPOSITORY#g" .github/RELEASE_NOTES.md > notes.md
+          { echo; echo '### Sommes SHA-256'; echo '```'; cat fichiers/SHA256SUMS.txt; echo '```'; } >> notes.md
+      - name: Release en brouillon (à relire et publier à la main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Libris $GITHUB_REF_NAME" --notes-file notes.md \
+            fichiers/Libris-*.dmg fichiers/Libris-*-Setup.exe fichiers/Libris-*-portable.zip fichiers/SHA256SUMS.txt

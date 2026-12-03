@@ -71,6 +71,19 @@ pub fn handle(mut request: Request) {
         reader::binary_response(request);
         return;
     }
+    if path == "/api/app" && request.method() == &Method::Get {
+        respond(
+            request,
+            StatusCode(200),
+            json!({"app":"libris","version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS}),
+        );
+        return;
+    }
+    if path == "/api/app/quit" && request.method() == &Method::Post {
+        respond(request, StatusCode(200), json!({"ok":true}));
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        std::process::exit(0);
+    }
     let method = request.method().clone();
     let result = library::route(&method, &path, &mut request)
         .or_else(|| device::route(&method, &path, &mut request))

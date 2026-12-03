@@ -1,0 +1,55 @@
+# Tests depuis les sources, sur macOS et Windows (machines GitHub).
+# Déclenché par une Pull Request, une fusion dans main, ou à la main. Ne construit ni ne publie rien.
+name: Tests
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**.md']
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rust stable (rustfmt, clippy)
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        # Sans « -D warnings » : le code actuel émet encore des avertissements clippy, à résorber avant de durcir.
+        run: cargo clippy --locked --all-targets
+      - name: Moteur light novels (dépendances npm)
+        run: (cd tools/lnreader && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+      - name: Tests Rust
+        run: cargo test --locked
+      - name: Syntaxe des scripts de l'interface
+        run: for f in ui/scripts/*.js; do node --check "$f"; done
+      - name: La feuille de style compilée est à jour
+        if: runner.os == 'macOS'   # un seul système : les fins de ligne Windows fausseraient la comparaison
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:css
+          git diff --exit-code ui/styles/app.css || { echo "ui/styles/app.css n'est pas à jour : lance « npm run build:css » et versionne le résultat."; exit 1; }

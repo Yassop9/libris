@@ -1,4 +1,9 @@
 /target/
+/build/
 .DS_Store
 node_modules/
-docs/
+# docs/ reste local (notes, audits) ; seuls les guides de distribution sont versionnés.
+/docs/*
+!/docs/RELEASE.md
+!/docs/SIGNATURE.md
+!/docs/INSTALLATION.md

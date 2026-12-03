@@ -11,6 +11,7 @@ export async function initializeSettings() {
   if (!list || !addButton) return;
 
   updateThemeChoices();
+  initializeAbout();
   const sectionLinks = document.querySelectorAll("[data-scroll-to]");
   const setActive = (id) => sectionLinks.forEach((item) => {
     const on = item.dataset.scrollTo === id;
@@ -162,4 +163,23 @@ async function mountBackups() {
 
 function showMessage(root, message) {
   root.innerHTML = `<div class="empty-state"><strong>Action impossible</strong><p>${escapeHtml(message)}</p></div>`;
+}
+
+/** Version badge and "Quitter Libris" in Paramètres > À propos. */
+function initializeAbout() {
+  const version = document.querySelector("[data-app-version]");
+  if (version) {
+    apiGet("/api/app").then((app) => { version.textContent = `Préversion · ${app.version}`; }).catch(() => {});
+  }
+  document.querySelector("[data-quit-app]")?.addEventListener("click", async () => {
+    const confirmed = await confirmAction({
+      title: "Quitter Libris ?",
+      message: "Le serveur local s’arrête : cet onglet ne fonctionnera plus. Relance Libris depuis tes applications.",
+      confirmLabel: "Quitter",
+      danger: true,
+    });
+    if (!confirmed) return;
+    await apiPost("/api/app/quit").catch(() => {});
+    document.body.innerHTML = "<p style='padding:2rem;font-family:sans-serif'>Libris est arrêté. Tu peux fermer cet onglet.</p>";
+  });
 }

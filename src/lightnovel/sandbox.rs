@@ -9,10 +9,17 @@ use std::time::{Duration, Instant};
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 const MAX_OUTPUT: u64 = 24 * 1024 * 1024;
 
-/// Node.js: LIBRIS_NODE, then PATH, Homebrew, nvm.
+/// Node.js: LIBRIS_NODE, bundled copy, then PATH, Homebrew, nvm.
 pub fn find_node() -> Option<PathBuf> {
     let mut c: Vec<PathBuf> = Vec::new();
     c.extend(std::env::var_os("LIBRIS_NODE").map(PathBuf::from));
+    // Node.js bundled with the app, next to the engine.
+    let bundled = if cfg!(windows) {
+        "node/node.exe"
+    } else {
+        "node/bin/node"
+    };
+    c.push(crate::resources::lnreader_dir().join(bundled));
     if let Some(path) = std::env::var_os("PATH") {
         c.extend(std::env::split_paths(&path).map(|d| d.join("node")));
     }

@@ -51,6 +51,9 @@ impl fmt::Display for LnError {
         match self {
             Self::NodeMissing => write!(f, "Node.js est introuvable : installe Node.js 20 ou plus (par exemple avec Homebrew : brew install node), puis relance Libris."),
             Self::DepsMissing(d) => write!(f, "Dépendances du moteur light novels absentes : lance « npm ci » dans {}.", d.display()),
+            #[cfg(not(target_os = "macos"))]
+            Self::SandboxMissing => write!(f, "Téléchargement de light novels indisponible sous Windows (pas d’isolation des plugins)."),
+            #[cfg(target_os = "macos")]
             Self::SandboxMissing => write!(f, "Le bac à sable macOS (sandbox-exec) est absent de ce Mac : les light novels sont désactivés par sécurité."),
             Self::CurlMissing => write!(f, "curl est introuvable (/usr/bin/curl) : impossible de contacter ce site."),
             Self::Source(m) => write!(f, "Source indisponible : {m}"),
@@ -145,11 +148,9 @@ impl LightNovels {
         }
     }
 
-    /// Engine shipped next to the sources (`LIBRIS_LNREADER_DIR` overrides it).
+    /// Engine shipped with the app (see `resources::lnreader_dir`).
     pub fn default_engine_dir() -> PathBuf {
-        std::env::var_os("LIBRIS_LNREADER_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/lnreader"))
+        crate::resources::lnreader_dir()
     }
 
     fn plugins_dir(&self) -> PathBuf {
