@@ -6,6 +6,7 @@
 //!     once they are granted read access) plus the work folder, which gets modify access for this container only;
 //!     the user's personal folders are unreachable;
 //!   - network: Internet only, Windows blocks loopback (so Libris itself) and the private network.
+//!
 //! Job Object: one process at most (no shell can be started), memory cap, no clipboard/desktop/system settings,
 //! everything killed when the job closes or on timeout.
 //!
@@ -231,7 +232,6 @@ fn container_sid() -> Result<usize, LnError> {
             Err(hr)
         }
     })
-    .clone()
     .map_err(|hr| LnError::Io(format!("AppContainer indisponible (0x{:08x})", hr as u32)))
 }
 
