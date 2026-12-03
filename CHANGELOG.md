@@ -6,6 +6,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Paquets Windows : Node.js officiel inclus (SHA-256 vérifié), les light novels fonctionnent sans installation ; DMG et paquets Windows passent à Node 24.23.0 LTS.
+- Messages d’erreur : l’aide Node.js ne propose plus Homebrew sous Windows ; un remplacement échoué sur la liseuse indique où se trouve l’ancien fichier.
 - Light novels sous Windows : Node démarre dans l’AppContainer (il ne parcourt plus la racine du disque, que le conteneur ne peut pas lire) et les droits de lecture du moteur sont accordés avant le premier lancement, sans échec des vérifications parallèles. Confinement vérifié par un test exécuté sous Windows.
 - Redémarrage : la page attend le nouveau processus du serveur avant de se recharger.
 

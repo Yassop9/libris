@@ -35,4 +35,4 @@ Lancer **Distributions** à la main (onglet Actions, « Run workflow ») ou ouvr
 ## Notes
 
 - Les DMG sont signés « ad hoc » et non notarisés ; les fichiers Windows ne sont pas signés (voir `SIGNATURE.md`).
-- Le Node.js embarqué dans les DMG est le Node.js officiel, téléchargé avec vérification SHA-256 ; sa version se règle avec `LIBRIS_NODE_VERSION` dans `distribution/build-macos.sh`.
+- Le Node.js embarqué dans les DMG et les paquets Windows est le Node.js officiel, téléchargé avec vérification SHA-256 (24.23.0 LTS par défaut) ; sa version se règle avec `LIBRIS_NODE_VERSION` (`distribution/build-macos.sh`, `distribution/build-windows.ps1`). Suis ses mises à jour de sécurité avant chaque version.
