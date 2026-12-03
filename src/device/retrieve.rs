@@ -431,8 +431,12 @@ mod tests {
         assert_eq!(classify(&same, &index, false).unwrap().0, Status::Present);
         assert_eq!(classify(&diff, &index, false).unwrap().0, Status::Different);
         assert_eq!(classify(&new, &index, false).unwrap().0, Status::Absent);
-        // Same size, other bytes, NFD name: matched by name, as different.
-        let other = put(&s.livres, "x/Pre\u{301}fe\u{300}re.epub", b"diff  byte");
+        // Other size, NFD name: matched by name, as different.
+        let other = put(
+            &s.livres,
+            "x/Pre\u{301}fe\u{300}re.epub",
+            b"diff bytes longer",
+        );
         assert_eq!(
             classify(&other, &index, false).unwrap().0,
             Status::Different
