@@ -6,8 +6,75 @@ use tiny_http::{Header, Method, Response, Server};
 
 const ADDRESS: &str = "127.0.0.1:8766";
 
+/// Prints a message; in a release Windows build (no console) it goes to `libris.log` in the data folder.
+pub fn report(message: &str) {
+    #[cfg(all(windows, not(debug_assertions)))]
+    if let Ok(config) = crate::config::config_path() {
+        use std::io::Write;
+        if let Some(dir) = config.parent() {
+            let _ = fs::create_dir_all(dir);
+            if let Ok(mut log) = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(dir.join("libris.log"))
+            {
+                let _ = writeln!(log, "{message}");
+            }
+        }
+        return;
+    }
+    eprintln!("{message}");
+}
+
+/// True when something answers on the port with Libris' own `/api/app` signature.
+fn libris_already_running() -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut stream) = std::net::TcpStream::connect_timeout(
+        &ADDRESS.parse().expect("adresse valide"),
+        std::time::Duration::from_secs(2),
+    ) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+    let request = "GET /api/app HTTP/1.0\r\nHost: 127.0.0.1:8766\r\n\r\n";
+    let mut body = String::new();
+    stream.write_all(request.as_bytes()).is_ok()
+        && stream.read_to_string(&mut body).is_ok()
+        && body.contains("\"app\":\"libris\"")
+}
+
+/// Opens the default browser on Libris (best effort).
+fn open_browser() {
+    let url = format!("http://{ADDRESS}");
+    let mut command = if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else if cfg!(windows) {
+        std::process::Command::new("explorer")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    let _ = command.arg(url).spawn();
+}
+
 pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
-    let server = Server::http(ADDRESS)?;
+    let open = !std::env::args().any(|a| a == "--no-browser")
+        && std::env::var("LIBRIS_NO_BROWSER").as_deref() != Ok("1");
+    let server = match Server::http(ADDRESS) {
+        Ok(server) => server,
+        Err(error) => {
+            if libris_already_running() {
+                if open {
+                    open_browser();
+                }
+                std::process::exit(0);
+            }
+            report(&format!(
+                "Le port 8766 est déjà utilisé par un autre programme ({error}). Ferme-le puis relance Libris."
+            ));
+            std::process::exit(1);
+        }
+    };
+    let ui_root = crate::resources::ui_dir()?;
     // Daily safety copy of Libris data; a failure must never stop the server.
     let backup = crate::config::config_path()
         .map_err(|e| e.to_string())
@@ -18,9 +85,8 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
             crate::backup::create_automatic_if_due(dir)
         });
     if let Err(error) = backup {
-        eprintln!("Sauvegarde automatique impossible : {error}");
+        report(&format!("Sauvegarde automatique impossible : {error}"));
     }
-    let ui_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui");
 
     // Cover extraction reads whole archives from slow disks: a small pool keeps it from
     // starving catalog and device requests when a page asks for dozens of covers at once.
@@ -42,6 +108,9 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
 
     println!("Libris est disponible sur http://{ADDRESS}");
     println!("Arrête le serveur avec Ctrl+C.");
+    if open {
+        open_browser();
+    }
 
     for request in server.incoming_requests() {
         if request.url().starts_with("/api/library/cover") {

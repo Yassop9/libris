@@ -1,0 +1,17 @@
+Libris - version portable pour Windows 10/11 (64 bits)
+
+1. Decompresse ce dossier ou tu veux (par exemple Documents\Libris).
+2. Double-clique "libris.exe". Ton navigateur s'ouvre sur http://127.0.0.1:8766.
+3. Pour arreter Libris : Parametres > A propos > "Quitter Libris".
+   (Aucune fenetre n'est affichee : fermer l'onglet n'arrete pas le programme.)
+
+Rien n'est installe : pas de menu Demarrer ni de desinstallation. Tes livres restent dans
+tes dossiers et tes reglages dans %APPDATA%\Libris : supprimer ce dossier portable ne les efface pas.
+
+Windows peut afficher "Windows a protege votre ordinateur" (SmartScreen) : l'application n'est pas
+encore signee par un certificat de developpeur. Clique "Informations complementaires" puis
+"Executer quand meme" seulement si tu as telecharge ce fichier depuis la page Releases du projet
+et que son empreinte SHA-256 correspond a SHA256SUMS.txt.
+
+Limite : le telechargement de light novels en ligne est indisponible sous Windows (pas d'isolation
+des plugins). La recherche locale fonctionne.
