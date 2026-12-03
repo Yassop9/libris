@@ -883,6 +883,9 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .docs-article h3, .docs-article h4 { font-size: 14px; margin: 16px 0 6px; }
 .docs-article p, .docs-article ul, .docs-article ol, .docs-article pre, .docs-article table, .docs-article blockquote { margin: 0 0 12px; }
 .docs-article ul, .docs-article ol { padding-left: 22px; }
+.docs-article ul { list-style: disc; }
+.docs-article ol { list-style: decimal; }
+.docs-article li + li { margin-top: 4px; }
 .docs-article code { font-family: ui-monospace, monospace; font-size: 12.5px; background: var(--surface-2, rgb(127 127 127 / .15)); padding: 1px 5px; border-radius: 4px; }
 .docs-article pre { overflow: auto; padding: 12px; border-radius: var(--radius); background: rgb(127 127 127 / .12); }
 .docs-article pre code { background: none; padding: 0; }
