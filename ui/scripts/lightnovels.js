@@ -42,22 +42,65 @@ function resultCard(hit, sourceName) {
   return `<article class="search-result"><span class="search-result-cover">${cover}</span><div class="search-result-info"><strong>${escapeHtml(hit.name)}</strong><span class="search-result-meta"><span class="source-tag">${escapeHtml(sourceName)}</span></span><span class="search-result-actions"><button class="button button-subtle" type="button" data-ln-open="${escapeHtml(hit.path)}" data-ln-source-id="${escapeHtml(hit.source)}">Voir la fiche</button></span></div></article>`;
 }
 
+// "Chapitre 138 - Chapitre 138" → "Chapitre 138".
+const chapterName = (name) => {
+  const [head, ...rest] = name.split(" - ");
+  return rest.length && rest.join(" - ").trim() === head.trim() ? head.trim() : name;
+};
+
 function novelPanel(novel, roots, exported = new Set()) {
   const total = novel.chapters.length;
   const volumes = novel.kind === "volumes";
   const unit = volumes ? "volume" : "chapitre";
   const last = Math.min(total, CONFIRM_ABOVE);
   const meta = [novel.author, novel.status, novel.genres].filter(Boolean).map(escapeHtml).join(" · ");
+  const done = novel.chapters.filter((c) => exported.has(c.path)).length;
+  const next = novel.chapters.findIndex((c) => !exported.has(c.path)) + 1;
+  const presets = [
+    [`Les ${last} premiers`, 1, last],
+    ...(done && next ? [[`Reprendre au n° ${next}`, next, Math.min(total, next + CONFIRM_ABOVE - 1)]] : []),
+    ...(total > CONFIRM_ABOVE ? [[`Les ${CONFIRM_ABOVE} derniers`, total - CONFIRM_ABOVE + 1, total]] : []),
+    [total > MAX_CHAPTERS ? `Les ${MAX_CHAPTERS} premiers` : `Tout (${total})`, 1, Math.min(total, MAX_CHAPTERS)],
+  ];
   return `<div class="ln-novel-head"><span class="search-result-cover">${coverMarkup({ title: novel.title, author: novel.author })}${novel.cover ? `<img class="cover-image" src="${escapeHtml(novel.cover)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}</span>
-    <div><h3>${escapeHtml(novel.title)}</h3><p class="ln-meta">${meta}</p><p class="ln-summary">${escapeHtml(novel.summary || "Pas de résumé.")}</p><p class="ln-meta">${plural(total, unit)} disponible${total > 1 ? "s" : ""}</p></div></div>
+    <div><h3>${escapeHtml(novel.title)}</h3><p class="ln-meta">${meta}</p><p class="ln-summary">${escapeHtml(novel.summary || "Pas de résumé.")}</p><p class="ln-meta">${plural(total, unit)} disponible${total > 1 ? "s" : ""}${done ? ` · ${done} déjà exporté${done > 1 ? "s" : ""}` : ""}</p></div></div>
   ${total ? `<form class="ln-download" data-ln-download>
-    <label>Du ${unit} n°<input name="from" type="number" min="1" max="${total}" value="1" required /></label>
-    <label>au n°<input name="to" type="number" min="1" max="${total}" value="${last}" required /></label>
-    <label>Dossier de la bibliothèque<select name="root" required>${roots.map((root) => `<option value="${escapeHtml(root.id)}">${escapeHtml(root.name)}</option>`).join("")}</select></label>
-    <button class="button button-primary" type="submit" ${roots.length ? "" : "disabled"}>${volumes ? "Télécharger les volumes" : "Télécharger en EPUB"}</button>
+    <div class="ln-presets" role="group" aria-label="Choix rapide">${presets.map(([label, a, b]) => `<button class="filter-chip" type="button" data-ln-range="${a}-${b}">${escapeHtml(label)}</button>`).join("")}</div>
+    <div class="ln-download-row">
+      <label>Du n°<input name="from" type="number" min="1" max="${total}" value="${done && next ? next : 1}" required /></label>
+      <label>au n°<input name="to" type="number" min="1" max="${total}" value="${done && next ? Math.min(total, next + CONFIRM_ABOVE - 1) : last}" required /></label>
+      <label>Dossier de la bibliothèque<select name="root" required>${roots.map((root) => `<option value="${escapeHtml(root.id)}">${escapeHtml(root.name)}</option>`).join("")}</select></label>
+      <button class="button button-primary" type="submit" data-ln-submit ${roots.length ? "" : "disabled"}>Télécharger</button>
+    </div>
   </form>
   <p class="ln-meta" data-ln-progress aria-live="polite">${roots.length ? "Fichiers rangés dans Light Novels/ de ce dossier." : "Ajoute d’abord un dossier de bibliothèque dans les réglages."}</p>
-  <ul class="ln-chapters">${novel.chapters.map((c, i) => `<li><span>${i + 1}.</span> ${escapeHtml(c.name)}${exported.has(c.path) ? ` <span class="badge badge-success">Exporté</span>` : ""}</li>`).join("")}</ul>` : `<div class="empty-state"><strong>Aucun ${unit} trouvé</strong></div>`}`;
+  <p class="ln-hint">Clique un ${unit} pour commencer là, Maj + clic pour finir là.</p>
+  <ol class="ln-chapters">${novel.chapters.map((c, i) => `<li><button type="button" data-ln-pick="${i + 1}"><span>${i + 1}.</span> ${escapeHtml(chapterName(c.name))}${exported.has(c.path) ? ` <span class="badge badge-success">Exporté</span>` : ""}</button></li>`).join("")}</ol>` : `<div class="empty-state"><strong>Aucun ${unit} trouvé</strong></div>`}`;
+}
+
+/** Reflects the chosen range: highlighted rows, button label, and the first row scrolled into view. */
+function syncRange(panel, novel, scroll) {
+  const form = panel.querySelector("[data-ln-download]");
+  if (!form) return;
+  const total = novel.chapters.length;
+  const from = Number(form.elements.from.value);
+  const to = Number(form.elements.to.value);
+  const valid = from >= 1 && to >= from && to <= total;
+  const count = valid ? to - from + 1 : 0;
+  const unit = novel.kind === "volumes" ? "volume" : "chapitre";
+  const button = form.querySelector("[data-ln-submit]");
+  button.textContent = !valid ? "Plage invalide" : count > MAX_CHAPTERS ? `${MAX_CHAPTERS} ${unit}s au plus` : `Télécharger ${plural(count, unit)}`;
+  button.disabled = !valid || count > MAX_CHAPTERS || !form.elements.root.options.length;
+  panel.querySelectorAll("[data-ln-pick]").forEach((row) => {
+    const n = Number(row.dataset.lnPick);
+    row.classList.toggle("selected", valid && n >= from && n <= to);
+  });
+  panel.querySelectorAll("[data-ln-range]").forEach((chip) => chip.classList.toggle("active", chip.dataset.lnRange === `${from}-${to}`));
+  if (scroll && valid) {
+    const row = panel.querySelector(`[data-ln-pick="${from}"]`);
+    // .ln-chapters is positioned, so offsetTop is already relative to the list.
+    row?.parentElement.parentElement.scrollTo({ top: row.parentElement.offsetTop - 4, behavior: "smooth" });
+  }
 }
 
 async function pollProgress(label, signal) {
@@ -202,11 +245,36 @@ export async function initializeLightNovels(root) {
         current = { source, url, novel };
         panel.innerHTML = novelPanel(novel, roots, new Set(exported));
         panel.hidden = false;
+        syncRange(panel, novel, true);
         panel.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (error) {
         toast(error.message, "error");
       }
     });
+  });
+
+  panel.addEventListener("input", (event) => {
+    if (event.target.closest("[data-ln-download]")) syncRange(panel, current.novel, event.target.name === "from");
+  });
+  panel.addEventListener("click", (event) => {
+    const form = panel.querySelector("[data-ln-download]");
+    const chip = event.target.closest("[data-ln-range]");
+    const pick = event.target.closest("[data-ln-pick]");
+    if (!form || (!chip && !pick)) return;
+    if (chip) {
+      [form.elements.from.value, form.elements.to.value] = chip.dataset.lnRange.split("-");
+    } else {
+      const n = Number(pick.dataset.lnPick);
+      const from = Number(form.elements.from.value);
+      if (event.shiftKey && n >= from) form.elements.to.value = n;
+      else {
+        // Keep the size of the current range when moving its start.
+        const size = Math.max(1, Number(form.elements.to.value) - from + 1);
+        form.elements.from.value = n;
+        form.elements.to.value = Math.min(current.novel.chapters.length, n + Math.min(size, MAX_CHAPTERS) - 1);
+      }
+    }
+    syncRange(panel, current.novel, Boolean(chip));
   });
 
   panel.addEventListener("submit", async (event) => {

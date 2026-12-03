@@ -19,6 +19,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Ajouté
 
+- Téléchargement de light novels plus simple : raccourcis de plage (premiers, derniers, tout, reprendre après le dernier chapitre exporté), choix au clic dans la liste (Maj + clic pour la fin), plage surlignée, bouton qui annonce le nombre de chapitres, noms de chapitres sans doublon (« Chapitre 138 - Chapitre 138 »).
+
 - Logo du Gestionnaire Vivlio (liseuse sur dégradé corail) : icône de l’application macOS, logo de la barre latérale et icône de l’onglet du navigateur (SVG, PNG et icône d’écran d’accueil).
 
 - Barre latérale repliable en rail d’icônes (bouton en haut à gauche, choix mémorisé, infobulles, accessible au clavier et aux lecteurs d’écran).

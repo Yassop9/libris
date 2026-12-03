@@ -752,12 +752,21 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .ln-novel-head h3 { margin: 0 0 4px; font-size: 17px; }
 .ln-meta { margin: 4px 0; color: var(--muted); font-size: 12px; }
 .ln-summary { display: -webkit-box; overflow: hidden; margin: 8px 0; font-size: 13px; line-height: 1.5; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
-.ln-download { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 16px; }
+.ln-download { display: grid; gap: 12px; margin-top: 16px; }
+.ln-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.ln-presets .filter-chip { border-color: var(--border); }
+.ln-presets .filter-chip.active { border-color: var(--accent); background: var(--accent-soft); }
+.ln-download-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .ln-download label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 .ln-download input[type="number"] { width: 90px; }
-.ln-chapters { max-height: 240px; margin: 12px 0 0; padding: 0 0 0 4px; overflow-y: auto; list-style: none; font-size: 12px; }
-.ln-chapters li { padding: 3px 0; border-bottom: 1px solid var(--border); }
-.ln-chapters li span { display: inline-block; min-width: 36px; color: var(--faint); }
+.ln-hint { margin: 14px 0 6px; color: var(--faint); font-size: 12px; }
+.ln-chapters { position: relative; display: grid; gap: 2px; max-height: 340px; margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; list-style: none; font-size: 13px; }
+.ln-chapters button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 3px 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); text-align: left; }
+.ln-chapters button:hover { background: var(--surface-hover); color: var(--text); }
+.ln-chapters button.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); }
+.ln-chapters button.selected > span:first-child { color: var(--accent); }
+.ln-chapters button > span:first-child { min-width: 40px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.ln-chapters .badge { margin-left: auto; }
 
 /* === Migration & Rakuyomi === */
 .migrate-dialog { width: min(520px, calc(100vw - 32px)); }
