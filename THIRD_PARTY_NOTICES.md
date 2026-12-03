@@ -122,7 +122,7 @@ Les shims « @libs » de `tools/lnreader/engine.js` sont adaptés de [LNReader/l
 
 `tools/lnreader/certs/intermediaires.pem` contient des certificats intermédiaires publics de Let’s Encrypt.
 
-Node.js (licence MIT) est requis pour les light novels ; s’il est fourni avec une version de Libris, il reste sous sa licence.
+Node.js (licence MIT, texte dans `lnreader/node/LICENSE` des paquets) est inclus dans les DMG macOS et les paquets Windows pour les light novels ; il reste sous sa licence et celles de ses composants.
 
 ## Interface
 

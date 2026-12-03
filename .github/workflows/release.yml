@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Rust stable
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
@@ -55,6 +55,7 @@ jobs:
           test -f "$APP/Contents/Resources/lnreader/engine.js"
           test -d "$APP/Contents/Resources/lnreader/node_modules/cheerio"
           test -x "$APP/Contents/Resources/lnreader/node/bin/node"
+          test -f "$APP/Contents/Resources/docs/GUIDE.md"
           lipo -archs "$APP/Contents/MacOS/libris" | grep -qx "${{ matrix.arch }}"
           if find "$APP" \( -iname '*.cbz' -o -iname '*.cbr' -o -iname '*.epub' -o -iname '*.sdr' -o -name 'config.json' -o -name 'journal.json' -o -name 'notes.json' -o -iname '*backup*' -o -name '.env' \) | grep .; then echo 'Fichier personnel dans le paquet'; exit 1; fi
           test "$(strings "$APP/Contents/MacOS/libris" | grep -c '/Users/' || true)" = 0
@@ -95,7 +96,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Rust stable
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
@@ -119,6 +120,10 @@ jobs:
           test -f build/Libris/libris.exe
           test -f build/Libris/ui/index.html
           test -f build/Libris/lnreader/engine.js
+          test -d build/Libris/lnreader/node_modules/cheerio
+          test -f build/Libris/lnreader/node/node.exe
+          test -f build/Libris/docs/GUIDE.md
+          build/Libris/lnreader/node/node.exe --version
           if find build/Libris \( -iname '*.cbz' -o -iname '*.cbr' -o -iname '*.epub' -o -iname '*.sdr' -o -name 'config.json' -o -name 'journal.json' -o -name 'notes.json' -o -iname '*backup*' -o -name '.env' \) | grep .; then echo 'Fichier personnel dans le paquet'; exit 1; fi
           # Le tar de Git Bash ne lit pas les ZIP : Python (présent sur le runner) liste l'archive.
           python -m zipfile -l "build/Libris-$VERSION-Windows-x64-portable.zip" | grep -E 'Libris[/\\]libris.exe' >/dev/null

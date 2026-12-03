@@ -13,5 +13,5 @@ encore signee par un certificat de developpeur. Clique "Informations complementa
 "Executer quand meme" seulement si tu as telecharge ce fichier depuis la page Releases du projet
 et que son empreinte SHA-256 correspond a SHA256SUMS.txt.
 
-Limite : le telechargement de light novels en ligne est indisponible sous Windows (pas d'isolation
-des plugins). La recherche locale fonctionne.
+Light novels : Node.js est inclus (dossier lnreader\node). Les plugins tournent dans un conteneur
+Windows (AppContainer) : Internet seulement, sans acces a tes fichiers personnels ni au reseau local.

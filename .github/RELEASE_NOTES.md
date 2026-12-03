@@ -19,6 +19,6 @@ Vérifie l'empreinte SHA-256 du fichier téléchargé avec `SHA256SUMS.txt`.
 
 ### Limites connues
 
-- Le téléchargement de light novels en ligne est **indisponible sous Windows** (pas d'isolation des plugins). Sous macOS, il utilise Node.js (inclus dans les DMG).
+- Light novels : Node.js est inclus dans les DMG et dans les paquets Windows ; les plugins sont isolés (`sandbox-exec` sur macOS, AppContainer et objet Job sur Windows). Une source protégée par une vérification anti-robot n'est jamais contournée.
 - Applications non signées et non notarisées : voir [docs/SIGNATURE.md](https://github.com/{{REPO}}/blob/{{TAG}}/docs/SIGNATURE.md).
 - Installation, données et désinstallation : [docs/INSTALLATION.md](https://github.com/{{REPO}}/blob/{{TAG}}/docs/INSTALLATION.md).

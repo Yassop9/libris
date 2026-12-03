@@ -18,7 +18,7 @@ case "$ARCH" in
   x86_64|x64)    ARCH=x86_64; TARGET=x86_64-apple-darwin;  NODE_ARCH=x64 ;;
   *) echo "Architecture inconnue : $ARCH (arm64 ou x86_64)" >&2; exit 1 ;;
 esac
-NODE_VERSION="${LIBRIS_NODE_VERSION:-22.14.0}"
+NODE_VERSION="${LIBRIS_NODE_VERSION:-24.23.0}"
 
 B="$RACINE/build"
 APP="$B/Libris.app"

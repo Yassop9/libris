@@ -1,7 +1,7 @@
 # Construit Libris pour Windows 10/11 64 bits :
 #   build\Libris-<version>-Windows-x64-Setup.exe     (Inno Setup, installation par utilisateur)
 #   build\Libris-<version>-Windows-x64-portable.zip  (sans installation)
-# Prérequis : Rust (cible x86_64-pc-windows-msvc), Node.js 20+ avec npm, Inno Setup 6 (ISCC.exe).
+# Prérequis : Rust (cible x86_64-pc-windows-msvc), Node.js 20+ avec npm, Inno Setup 6 (ISCC.exe), accès à nodejs.org.
 #   powershell -ExecutionPolicy Bypass -File distribution\build-windows.ps1
 $ErrorActionPreference = 'Stop'
 $Racine = Split-Path -Parent $PSScriptRoot
@@ -34,8 +34,8 @@ if ($LASTEXITCODE) { throw 'npm ci a échoué' }
 npm run build:css
 if ($LASTEXITCODE) { throw 'build:css a échoué' }
 
-# 3. Dossier de l'application : libris.exe, ui\, lnreader\ (moteur sans Node.js : les light novels en ligne
-#    sont indisponibles sous Windows, voir docs\INSTALLATION.md).
+# 3. Dossier de l'application : libris.exe, ui\, docs\, lnreader\ (moteur + Node.js officiel, exécutés dans
+#    un AppContainer avec un objet Job : voir src\lightnovel\win_exec.rs).
 Copy-Item $Exe "$App\libris.exe"
 Copy-Item ui "$App\ui" -Recurse
 New-Item -ItemType Directory "$App\docs" | Out-Null
@@ -51,6 +51,20 @@ npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 $code = $LASTEXITCODE
 Pop-Location
 if ($code) { throw 'npm ci (moteur) a échoué' }
+$NodeVersion = if ($env:LIBRIS_NODE_VERSION) { $env:LIBRIS_NODE_VERSION } else { '24.23.0' }
+$NodeZip = "node-v$NodeVersion-win-x64.zip"
+$T = Join-Path $B 'node-dl'
+if (Test-Path $T) { Remove-Item $T -Recurse -Force }
+New-Item -ItemType Directory $T | Out-Null
+Invoke-WebRequest "https://nodejs.org/dist/v$NodeVersion/$NodeZip" -OutFile "$T\$NodeZip" -UseBasicParsing
+Invoke-WebRequest "https://nodejs.org/dist/v$NodeVersion/SHASUMS256.txt" -OutFile "$T\SHASUMS256.txt" -UseBasicParsing
+$Attendu = (Get-Content "$T\SHASUMS256.txt" | Where-Object { $_ -match "  $([regex]::Escape($NodeZip))$" } | Select-Object -First 1) -replace ' .*$', ''
+if (-not $Attendu -or $Attendu -ne (Get-FileHash "$T\$NodeZip" -Algorithm SHA256).Hash.ToLower()) { throw "Empreinte SHA-256 de $NodeZip incorrecte." }
+Expand-Archive "$T\$NodeZip" $T
+New-Item -ItemType Directory "$LN\node" | Out-Null
+Copy-Item "$T\node-v$NodeVersion-win-x64\node.exe" "$LN\node\node.exe"
+Copy-Item "$T\node-v$NodeVersion-win-x64\LICENSE" "$LN\node\LICENSE"
+Remove-Item $T -Recurse -Force
 
 # 4. Installateur Inno Setup.
 $Iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source

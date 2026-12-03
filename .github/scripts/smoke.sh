@@ -24,6 +24,11 @@ echo "$APP" | grep -q "\"version\":\"$VERSION\"" || { echo "Version attendue : $
 curl -sf "$URL/" | grep -qi '<html' || { echo "La page d'accueil (ui/index.html) n'est pas servie"; exit 1; }
 curl -sf "$URL/scripts/app.js" >/dev/null || { echo "Scripts de l'interface introuvables"; exit 1; }
 
+# Moteur des light novels du paquet : Node embarqué, dépendances et isolation du système présents.
+LN="$(curl -sf "$URL/api/lightnovels/status")"
+echo "$LN"
+for k in node deps sandbox; do echo "$LN" | grep -q "\"$k\":true" || { echo "Light novels : « $k » manquant dans le paquet"; exit 1; }; done
+
 # Une origine étrangère doit être refusée ; la bonne origine arrête le programme.
 CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://evil.example' "$URL/api/app/quit")"
 [ "$CODE" = 403 ] || { echo "Origine étrangère acceptée (code $CODE)"; exit 1; }

@@ -32,7 +32,7 @@ Les applications ne sont pas signées par un compte développeur : voir [SIGNATU
 
 **Désinstaller** : Paramètres Windows, Applications, Libris. Seul le programme est retiré.
 
-**Light novels** : le **téléchargement en ligne est indisponible sous Windows** (les plugins ne peuvent pas y être isolés). La recherche locale fonctionne.
+**Light novels** : Node.js est inclus. Les plugins s’exécutent dans un AppContainer Windows (Internet seulement : ni tes fichiers personnels, ni Libris, ni le réseau local) avec un objet Job (un seul processus, mémoire plafonnée).
 
 ## Où sont tes données
 
