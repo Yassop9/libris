@@ -31,12 +31,22 @@ Les CBZ et les EPUB s’ouvrent dans le lecteur intégré. Le contenu d’un EPU
 
 ## Ma Vivlio
 
-- **Envoyer** des livres vers la liseuse depuis la page d’une série ; la copie est vérifiée.
+- **Envoyer** des livres vers la liseuse depuis la page d’une série ; la copie est vérifiée. L’envoi tourne en arrière-plan : un panneau montre chaque fichier (en cours, terminé, ignoré, erreur) et un bouton **Annuler** l’arrête entre deux fichiers ou en pleine copie, sans laisser de fichier partiel (la copie passe par un fichier `.part` renommé à la fin). Les derniers transferts restent consultables dans **Ma Vivlio > Derniers transferts**, l’historique complet dans **Activité**.
+- **Remplacer sur la liseuse** (page d’un tome, ou « Choisir les tomes ») : le fichier du Mac (par exemple la version optimisée) prend la place de celui de la liseuse **en gardant la progression KOReader**. Le dossier `.sdr` suit le livre, quel que soit le réglage de KOReader (à côté du livre, dossier central `docsettings` ou `hash`), l’empreinte et les positions de lecture sont mises à jour (les statistiques restent rattachées au livre), l’ancien fichier est mis de côté, puis tout est vérifié. Si une position de lecture ne peut pas être retrouvée dans la nouvelle version, rien n’est remplacé. Ferme KOReader pendant l’opération.
+- **Mis de côté sur la liseuse** : tout ce que Libris remplace, retire ou range va dans `Libris/mis-de-cote/<date>` ; **Remettre en place** restaure un groupe (un fichier déjà présent est lui-même mis de côté, jamais écrasé).
+- **Progression de lecture (.sdr)** : choisis où KOReader range la progression, clique **Analyser** pour voir les dossiers mal placés, sans livre ou en conflit, puis **Appliquer** après confirmation. Les dossiers mal placés sont déplacés (rien n’est écrasé), les orphelins ne sont mis de côté que si tu les coches, et le réglage de KOReader peut être changé en même temps (l’ancien est sauvegardé). Aucun dossier de progression n’est supprimé.
+- **Synchronisation Mac ↔ liseuse** : combien de fichiers manquent dans chaque sens, **Envoyer ce qui manque**, **Copier sur le Mac ce qui manque**, et **Libérer de la place** (retire de la liseuse ce dont une copie identique, vérifiée par SHA-256, existe sur le Mac ; jamais le `.sdr`).
 - **Livres sur la liseuse** : copie les livres de la liseuse vers ta bibliothèque Mac.
-- **Retirer** un livre de la liseuse : possible uniquement si une copie identique existe sur le Mac.
+- **Retirer** un livre de la liseuse : supprimé seulement si une copie identique existe sur le Mac ; sinon Libris demande confirmation et le met de côté (restaurable). La progression (.sdr) est conservée.
 - **Fichiers sur la liseuse** : inventaire en lecture seule du dossier `Livres`.
-- **Extensions KOReader** : installer (depuis GitHub), mettre à jour, désinstaller, sauvegardes et restauration. L’activation se fait ensuite dans KOReader > Outils > Extensions.
+- **Extensions KOReader** : installer (depuis GitHub), mettre à jour, désinstaller, **activer ou désactiver sans désinstaller**, sauvegardes et restauration (les réglages de KOReader sont sauvegardés avant chaque changement). L’activation se fait ensuite dans KOReader > Outils > Extensions.
 - **Rakuyomi** : réglages du catalogue depuis Libris.
+
+## Optimisation des EPUB
+
+**Paramètres > Optimisation des EPUB** : profil (Équilibré, Illustrations en grand, Conservateur ou personnalisé), espaces artificiels à retirer (certains / adaptatif / tous), sauts de ligne finaux, adaptation des illustrations, hauteur maximale (82, 90 ou 96 % de l’écran), marges du corps de texte, et **optimisation automatique à l’envoi**. Le texte, les images, le sommaire et les liens sont vérifiés avant de garder le résultat.
+
+Sur la page d’un tome EPUB, **Optimiser l’EPUB…** affiche d’abord une **prévisualisation** : taille avant/après, liste des transformations, contrôles passés et un chapitre avant/après. Tu choisis ensuite **Enregistrer une copie** (un nouveau fichier « (optimisé) » à côté) ou **Remplacer l’original** : l’original est alors sauvegardé et restaurable depuis **Paramètres > Originaux sauvegardés**. Dans « Choisir les tomes », **Optimiser les EPUB cochés** prépare à l’avance les copies utilisées à l’envoi.
 
 ## Activité
 

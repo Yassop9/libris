@@ -117,12 +117,13 @@ fn preview(file: FileRef) -> super::ApiResult {
 #[derive(Deserialize)]
 struct OptimizeRequest {
     files: Vec<FileRef>,
-    /// `copy` (new file beside the original) or `replace` (original saved, restorable).
+    /// `copy` (new file beside the original), `replace` (original saved, restorable) or `cache`
+    /// (optimised copy prepared for the next send; the library is not touched).
     mode: String,
 }
 
 fn optimize(req: OptimizeRequest) -> super::ApiResult {
-    if !matches!(req.mode.as_str(), "copy" | "replace") {
+    if !matches!(req.mode.as_str(), "copy" | "replace" | "cache") {
         return Err(format!("Mode inconnu : {}", req.mode));
     }
     if req.files.is_empty() {
@@ -163,7 +164,24 @@ fn optimize(req: OptimizeRequest) -> super::ApiResult {
                 break;
             }
             job.update(i, |f| f.state = FileState::Running);
-            let result = if req.mode == "copy" {
+            let result = if req.mode == "cache" {
+                let (out, note) =
+                    super::transfer::optimized(path, &data.join("cache/optimized"), &opts);
+                let made = out != *path;
+                Ok((
+                    crate::epub::Report {
+                        outcome: if made {
+                            Outcome::Normalized
+                        } else {
+                            Outcome::NothingToDo
+                        },
+                        changes: vec![note],
+                        checks: vec![],
+                        modified: vec![],
+                    },
+                    made.then(|| "copie prête pour l’envoi".to_string()),
+                ))
+            } else if req.mode == "copy" {
                 backup::save_copy(path, &opts)
                     .map(|(r, out)| (r, out.map(|o| o.display().to_string())))
             } else {

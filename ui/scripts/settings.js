@@ -4,6 +4,7 @@ import { renderIcons } from "./icons.js";
 import { refreshDeviceSummary } from "./device.js";
 import { updateThemeChoices } from "./theme.js";
 import { openMigration } from "./migration.js";
+import { mountEpubBackups, mountOptimSettings } from "./epub-optim.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
@@ -98,6 +99,8 @@ export async function initializeSettings() {
   });
 
   mountBackups();
+  mountOptimSettings(document.querySelector("#optim-form"));
+  mountEpubBackups(document.querySelector("#epub-backups"));
 
   try {
     await renderRoots();

@@ -18,8 +18,8 @@ pub(super) fn route(
         (Method::Get, "/api/device/sidecars") => {
             preview(super::query_param(request.url(), "target"))
         }
-        (Method::Post, "/api/device/sidecars/apply") => super::read_body(request)
-            .and_then(|b| serde_json::from_str(&b).map_err(|e| format!("Requête invalide : {e}")))
+        (Method::Post, "/api/device/sidecars/apply") => super::read_bytes(request, 4 << 20)
+            .and_then(|b| serde_json::from_slice(&b).map_err(|e| format!("Requête invalide : {e}")))
             .and_then(apply),
         _ => return None,
     })

@@ -744,6 +744,9 @@ fn replace_on_reader(req: ReplaceRequest) -> super::ApiResult {
         mac.content_id.clone(),
     );
     std::thread::spawn(move || {
+        // One replacement at a time: they all touch KOReader's settings and statistics.
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
         job.update(0, |f| f.state = FileState::Running);
         let mut note = String::new();
         let mut source = source;

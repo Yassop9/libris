@@ -142,6 +142,26 @@ fn backup_root(root: &Path) -> Result<PathBuf> {
     Ok(device.join("Libris").join("plugins-sauvegarde"))
 }
 
+/// Copies KOReader's `settings.reader.lua` and `settings` folder before any plugin change.
+pub fn backup_koreader_settings(koreader_root: &Path) -> Result<PathBuf> {
+    let device = backup_root(koreader_root)?;
+    let target = device
+        .parent()
+        .ok_or("Racine KOReader invalide.")?
+        .join("reglages-koreader-sauvegarde")
+        .join(super::transfer::fsops::timestamp());
+    fs::create_dir_all(&target).map_err(|e| format!("Sauvegarde des réglages impossible : {e}"))?;
+    let file = koreader_root.join("settings.reader.lua");
+    if file.is_file() {
+        fs::copy(&file, target.join("settings.reader.lua")).map_err(|e| e.to_string())?;
+    }
+    let folder = koreader_root.join("settings");
+    if folder.is_dir() {
+        super::sidecar::copy_tree(&folder, &target.join("settings")).map_err(|e| e.to_string())?;
+    }
+    Ok(target)
+}
+
 fn check_plugin_name(name: &str) -> Result<()> {
     let ok = name.ends_with(".koplugin")
         && !name.starts_with('.')
@@ -163,6 +183,7 @@ pub fn install_or_update(
     if !plugins.is_dir() {
         return Err("Dossier plugins introuvable : la liseuse est-elle branchée ?".into());
     }
+    backup_koreader_settings(koreader_root)?;
     let size = fs::metadata(archive_path)
         .map_err(|e| format!("Archive illisible : {e}"))?
         .len();
@@ -288,6 +309,7 @@ pub fn uninstall(koreader_root: &Path, name: &str) -> Result<Backup> {
     if !plugins_dir(koreader_root).join(name).is_dir() {
         return Err(format!("{name} n'est pas installé."));
     }
+    backup_koreader_settings(koreader_root)?;
     move_to_backup(koreader_root, name)
 }
 
@@ -367,6 +389,7 @@ pub fn restore_backup(koreader_root: &Path, id: &str) -> Result<InstallReport> {
     if !plugins.is_dir() {
         return Err("Dossier plugins introuvable : la liseuse est-elle branchée ?".into());
     }
+    backup_koreader_settings(koreader_root)?;
     let backup_id = if plugins.join(&name).exists() {
         Some(move_to_backup(koreader_root, &name)?.id)
     } else {

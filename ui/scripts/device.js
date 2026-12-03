@@ -2,6 +2,7 @@ import { apiGet, apiPost, escapeHtml, formatSize } from "./api.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 import { renderRakuyomi } from "./rakuyomi.js";
 import { mountRetrieve } from "./device-retrieve.js";
+import { mountDeviceTools } from "./device-tools.js";
 
 export async function refreshDeviceSummary() {
   const label = document.querySelector("#vivlio-status-label");
@@ -95,7 +96,7 @@ export async function initializeDevicePage() {
     overview.innerHTML = `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
   }
   // Independent sections: a slow reader listing must not hold back the plugins.
-  await Promise.all([mountRetrieve(), renderPlugins().then(renderRakuyomi)]);
+  await Promise.all([mountRetrieve(), mountDeviceTools(), renderPlugins().then(renderRakuyomi)]);
 }
 
 const shorten = (text = "", max = 90) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -137,9 +138,10 @@ async function renderPlugins() {
   installedBox.innerHTML = installed.plugins.length
     ? installed.plugins.map((plugin) => {
         const match = known.get(plugin.name);
+        const toggle = `<button class="button button-subtle" type="button" data-plugin-toggle="${escapeHtml(plugin.name)}" data-enabled="${plugin.enabled}">${plugin.enabled ? "Désactiver" : "Activer"}</button>`;
         const actions = match
-          ? `<button class="button" type="button" data-plugin-update="${escapeHtml(match.name)}">Mettre à jour</button><button class="button button-danger" type="button" data-plugin-remove="${escapeHtml(match.name)}">Désinstaller</button>`
-          : "";
+          ? `${toggle}<button class="button" type="button" data-plugin-update="${escapeHtml(match.name)}">Mettre à jour</button><button class="button button-danger" type="button" data-plugin-remove="${escapeHtml(match.name)}">Désinstaller</button>`
+          : toggle;
         return pluginRow({ title: plugin.name, version: plugin.version, description: plugin.description || match?.description, enabled: plugin.enabled, actions });
       }).join("")
     : empty("Aucune extension installée. Ajoute-en une ci-dessous.");
@@ -162,6 +164,7 @@ async function renderPlugins() {
     }
   };
   const install = (button, label) => call(button, "Téléchargement…", "/api/device/plugins/install", { name: button.dataset.pluginInstall || button.dataset.pluginUpdate }, (r) => r.message || label);
+  act("[data-plugin-toggle]", (button) => call(button, "…", "/api/device/plugins/enable", { name: button.dataset.pluginToggle, enabled: button.dataset.enabled !== "true" }, (r) => `${r.name} ${r.enabled ? "activée" : "désactivée"} (réglages sauvegardés). Redémarre KOReader pour appliquer.`));
   act("[data-plugin-install]", (button) => install(button, "Extension installée."));
   act("[data-plugin-update]", async (button) => {
     if (await confirmAction({ title: "Mettre à jour l’extension ?", message: "L’ancienne version est sauvegardée avant le remplacement.", confirmLabel: "Mettre à jour" })) install(button, "Extension mise à jour.");

@@ -88,6 +88,72 @@ fn disabled_plugins(path: &Path) -> io::Result<BTreeSet<String>> {
     Ok(names)
 }
 
+/// Enables or disables an installed plugin without uninstalling it, by editing the
+/// `plugins_disabled` table of `settings.reader.lua` (backed up first, written atomically).
+/// `name` is the plugin's name without the `.koplugin` suffix.
+pub fn set_enabled(koreader_root: &Path, name: &str, enabled: bool) -> Result<(), String> {
+    let valid = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if !valid || !list_plugins(koreader_root).is_ok_and(|all| all.iter().any(|p| p.name == name)) {
+        return Err(format!("Extension introuvable : {name}"));
+    }
+    let file = koreader_root.join("settings.reader.lua");
+    let text = fs::read_to_string(&file).map_err(|_| {
+        "KOReader n’a pas encore créé ses réglages : ouvre-le une fois sur la liseuse.".to_string()
+    })?;
+    let mut names = disabled_plugins(&file).map_err(|e| e.to_string())?;
+    if enabled == names.contains(name) {
+        if enabled {
+            names.remove(name);
+        } else {
+            names.insert(name.to_owned());
+        }
+    } else {
+        return Ok(()); // already in the wanted state
+    }
+    super::plugin_install::backup_koreader_settings(koreader_root)?;
+    let body = |indent: &str| {
+        let items: String = names
+            .iter()
+            .map(|n| format!("{indent}    [\"{n}\"] = true,\n"))
+            .collect();
+        format!("{{\n{items}{indent}}}")
+    };
+    let updated = match text.find("[\"plugins_disabled\"]") {
+        Some(start) => {
+            let open = text[start..]
+                .find('{')
+                .map(|i| start + i)
+                .ok_or("Réglages KOReader illisibles.")?;
+            let mut depth = 0;
+            let close = text[open..]
+                .char_indices()
+                .find_map(|(i, c)| {
+                    depth += i32::from(c == '{') - i32::from(c == '}');
+                    (depth == 0).then_some(open + i)
+                })
+                .ok_or("Réglages KOReader illisibles.")?;
+            let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
+            let indent = &text[line_start..start];
+            format!("{}{}{}", &text[..open], body(indent), &text[close + 1..])
+        }
+        None => {
+            let at = text.find('{').ok_or("Réglages KOReader illisibles.")? + 1;
+            format!(
+                "{}\n    [\"plugins_disabled\"] = {},{}",
+                &text[..at],
+                body("    "),
+                &text[at..]
+            )
+        }
+    };
+    let tmp = file.with_extension("lua.tmp");
+    fs::write(&tmp, updated).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &file).map_err(|e| e.to_string())
+}
+
 fn lua_key(line: &str) -> Option<String> {
     let first = line.find("[\"")? + 2;
     let end = line[first..].find("\"]")? + first;
@@ -147,7 +213,7 @@ fn lua_description(source: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{list_plugins, lua_description};
+    use super::{list_plugins, lua_description, set_enabled};
 
     #[test]
     fn reads_version_and_descriptions() {
@@ -212,5 +278,47 @@ mod tests {
             original
         );
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn plugins_can_be_disabled_and_enabled_without_uninstalling() {
+        let device = crate::store::test_dir("plugin-toggle");
+        let root = device.join("applications/koreader");
+        for n in ["a", "b"] {
+            fs::create_dir_all(root.join(format!("plugins/{n}.koplugin"))).unwrap();
+        }
+        let file = root.join("settings.reader.lua");
+        fs::write(&file, "return {\n    [\"other\"] = 1,\n}\n").unwrap();
+        set_enabled(&root, "a", false).unwrap();
+        set_enabled(&root, "b", false).unwrap();
+        let state = |n: &str| {
+            list_plugins(&root)
+                .unwrap()
+                .into_iter()
+                .find(|p| p.name == n)
+                .unwrap()
+                .enabled
+        };
+        assert!(!state("a") && !state("b"));
+        assert!(fs::read_to_string(&file)
+            .unwrap()
+            .contains("[\"other\"] = 1"));
+        set_enabled(&root, "a", true).unwrap();
+        assert!(state("a") && !state("b"));
+        set_enabled(&root, "a", true).unwrap(); // no-op
+        assert!(
+            root.join("plugins/a.koplugin").is_dir(),
+            "jamais désinstallé"
+        );
+        // The settings were saved before the first change.
+        assert!(
+            fs::read_dir(device.join("Libris/reglages-koreader-sauvegarde"))
+                .unwrap()
+                .count()
+                >= 1
+        );
+        assert!(set_enabled(&root, "../x", false).is_err());
+        assert!(set_enabled(&root, "absent", false).is_err());
+        fs::remove_dir_all(device).unwrap();
     }
 }
