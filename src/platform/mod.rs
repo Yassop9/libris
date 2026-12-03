@@ -107,9 +107,9 @@ pub fn move_to_trash(path: &std::path::Path) -> Result<(), String> {
                 .output()
         }
     } else if cfg!(windows) {
-        // AllDialogs: Windows itself asks before deleting for good when a drive has no recycle bin.
+        // Removable and network drives have no recycle bin: Windows would delete for good, so refuse.
         let call = if path.is_dir() { "DeleteDirectory" } else { "DeleteFile" };
-        let script = format!("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::{call}($env:LIBRIS_TRASH_PATH, 'AllDialogs', 'SendToRecycleBin', 'ThrowException')");
+        let script = format!("$p = $env:LIBRIS_TRASH_PATH; if ((New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($p))).DriveType -ne 'Fixed') {{ [Console]::Error.WriteLine('Ce disque n''a pas de Corbeille.'); exit 1 }}; Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::{call}($p, 'OnlyErrorDialogs', 'SendToRecycleBin', 'ThrowException')");
         Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
             .env("LIBRIS_TRASH_PATH", path)
