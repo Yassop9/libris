@@ -138,6 +138,15 @@ pub fn clear_override(dir: &Path, source_id: &str, path: &Path) -> Result<(), St
     Ok(())
 }
 
+/// The chosen cover follows its book to a new path.
+pub fn relocate_override(dir: &Path, from: (&str, &Path), to: (&str, &Path)) -> Result<(), String> {
+    crate::store::update_json(&index_file(dir), |m: &mut BTreeMap<String, Override>| {
+        if let Some(entry) = m.remove(&key(from.0, from.1)) {
+            m.insert(key(to.0, to.1), entry);
+        }
+    })
+}
+
 pub fn get_override(dir: &Path, source_id: &str, path: &Path) -> Option<(Vec<u8>, String)> {
     let index: BTreeMap<String, Override> = crate::store::read_json(&index_file(dir)).ok()?;
     let entry = index.get(&key(source_id, path))?;

@@ -37,6 +37,97 @@ pub fn choose_folder() -> io::Result<Option<PathBuf>> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenMode {
+    /// Default application for a file, file manager for a folder.
+    Open,
+    /// Show the item selected in Finder / Explorer.
+    Reveal,
+}
+
+/// Program and arguments that open or reveal `path` on this system.
+pub fn open_command(
+    mode: OpenMode,
+    path: &std::path::Path,
+) -> (&'static str, Vec<std::ffi::OsString>) {
+    use std::ffi::OsString;
+    if cfg!(target_os = "macos") {
+        let mut args = Vec::new();
+        if mode == OpenMode::Reveal {
+            args.push(OsString::from("-R"));
+        }
+        args.push(path.as_os_str().to_owned());
+        ("open", args)
+    } else if cfg!(windows) {
+        let arg = match mode {
+            OpenMode::Open => path.as_os_str().to_owned(),
+            OpenMode::Reveal => {
+                let mut arg = OsString::from("/select,");
+                arg.push(path);
+                arg
+            }
+        };
+        ("explorer", vec![arg])
+    } else {
+        let target = match mode {
+            OpenMode::Reveal => path.parent().unwrap_or(path),
+            OpenMode::Open => path,
+        };
+        ("xdg-open", vec![target.as_os_str().to_owned()])
+    }
+}
+
+/// Opens `path` with the system; the caller has already confined it to a known folder.
+pub fn open_path(mode: OpenMode, path: &std::path::Path) -> Result<(), String> {
+    let (program, args) = open_command(mode, path);
+    let status = Command::new(program)
+        .args(args)
+        .status()
+        .map_err(|error| format!("Impossible de lancer « {program} » : {error}"))?;
+    // explorer.exe reports 1 even when it worked.
+    if status.success() || cfg!(windows) {
+        Ok(())
+    } else {
+        Err("Le système n’a pas pu ouvrir cet élément (aucune application associée ?).".into())
+    }
+}
+
+/// Sends `path` to the system trash/recycle bin so it can be put back. Never deletes for good:
+/// when no trash is available the call fails and the file stays where it is.
+pub fn move_to_trash(path: &std::path::Path) -> Result<(), String> {
+    let output = if cfg!(target_os = "macos") {
+        let native = std::path::Path::new("/usr/bin/trash");
+        if native.exists() {
+            Command::new(native).arg(path).output()
+        } else {
+            // Finder keeps « Put Back » working and handles external volumes' own trash.
+            Command::new("osascript")
+                .args(["-e", "on run argv", "-e", "tell application \"Finder\" to delete (POSIX file (item 1 of argv) as alias)", "-e", "end run"])
+                .arg(path)
+                .output()
+        }
+    } else if cfg!(windows) {
+        // AllDialogs: Windows itself asks before deleting for good when a drive has no recycle bin.
+        let call = if path.is_dir() { "DeleteDirectory" } else { "DeleteFile" };
+        let script = format!("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::{call}($env:LIBRIS_TRASH_PATH, 'AllDialogs', 'SendToRecycleBin', 'ThrowException')");
+        Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .env("LIBRIS_TRASH_PATH", path)
+            .output()
+    } else {
+        Command::new("gio").arg("trash").arg(path).output()
+    }
+    .map_err(|error| format!("Corbeille indisponible : {error}"))?;
+    if output.status.success() && !path.exists() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Corbeille impossible (volume sans corbeille ?), le fichier n’a pas été touché. {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
 /// Creates a PDF thumbnail with the native macOS Quick Look tool when available.
 /// The caller owns `output_dir` and is responsible for removing it afterward.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only covers.rs on macOS calls it
@@ -241,5 +332,54 @@ mod canonical_tests {
         assert_eq!(p(r"\\?\C:\Users\a"), PathBuf::from(r"C:\Users\a"));
         assert_eq!(p(r"\\?\UNC\srv\share"), PathBuf::from(r"\\?\UNC\srv\share"));
         assert_eq!(p("/Users/a"), PathBuf::from("/Users/a"));
+    }
+}
+
+#[cfg(test)]
+mod open_tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn open_and_reveal_commands_match_the_system() {
+        let (program, args) = open_command(OpenMode::Reveal, Path::new("/a/b.epub"));
+        let args: Vec<_> = args
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                (program, args),
+                ("open", vec!["-R".to_owned(), "/a/b.epub".into()])
+            );
+        } else if cfg!(windows) {
+            assert_eq!(
+                (program, args),
+                ("explorer", vec!["/select,/a/b.epub".to_owned()])
+            );
+        }
+        let (_, args) = open_command(OpenMode::Open, Path::new("/a"));
+        assert_eq!(args.len(), 1);
+    }
+
+    /// Real trash, so only run by hand: `cargo test real_trash -- --ignored`. Trashes a temp file
+    /// this test creates, checks it left its folder, then removes the trashed copy by its name.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn real_trash_takes_a_temp_file() {
+        let name = format!("libris-trash-test-{}.txt", crate::store::new_id());
+        let file = std::env::temp_dir().join(&name);
+        std::fs::write(&file, b"x").unwrap();
+        move_to_trash(&file).unwrap();
+        assert!(!file.exists());
+        let trashed = PathBuf::from(std::env::var("HOME").unwrap())
+            .join(".Trash")
+            .join(&name);
+        assert!(
+            trashed.is_file(),
+            "the file must be recoverable from the trash"
+        );
+        std::fs::remove_file(trashed).unwrap();
     }
 }

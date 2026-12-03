@@ -3,7 +3,8 @@ import { confirmAction, toast, withBusy } from "./ui-kit.js";
 import { renderIcons } from "./icons.js";
 import { refreshDeviceSummary } from "./device.js";
 import { updateThemeChoices } from "./theme.js";
-import { openMigration } from "./migration.js";
+import { openMigration, releaseOldFolder } from "./migration.js";
+import { openFolder } from "./library-files.js";
 
 export async function initializeSettings() {
   const list = document.querySelector("#library-roots");
@@ -98,6 +99,22 @@ export async function initializeSettings() {
   });
 
   mountBackups();
+  const known = document.querySelector("#known-folders");
+  apiGet("/api/system/folders").then(({ folders }) => {
+    known.innerHTML = folders.map((f) => `<div><span class="file-type" data-icon="folder" aria-hidden="true"></span><span><strong>${escapeHtml(f.label)}</strong><small>${escapeHtml(f.path)}</small></span><button class="button button-subtle" type="button" data-open-folder="${escapeHtml(f.id)}">Ouvrir</button></div>`).join("");
+    renderIcons(known);
+  }).catch((error) => showMessage(known, error.message));
+  // After a library move the old folder stays until the user frees it (verified, to the Trash).
+  apiGet("/api/library/migrate/status").then((s) => {
+    if (s.state !== "done" || !s.switched || s.released || !s.source) return;
+    known.insertAdjacentHTML("afterbegin", `<div data-old-folder><span><strong>Ancien dossier de bibliothèque</strong><small>${escapeHtml(s.source)}</small></span><button class="button button-subtle" type="button" data-release-old>Libérer…</button></div>`);
+  }).catch(() => {});
+  known.addEventListener("click", async (event) => {
+    const old = event.target.closest("[data-release-old]");
+    if (old && await releaseOldFolder(old, old.previousElementSibling.querySelector("small").textContent)) old.closest("[data-old-folder]").remove();
+    const button = event.target.closest("[data-open-folder]");
+    if (button) withBusy(button, "Ouverture…", () => openFolder(button.dataset.openFolder));
+  });
 
   try {
     await renderRoots();

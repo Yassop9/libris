@@ -18,6 +18,7 @@ pub(super) fn route(method: &Method, path: &str, request: &mut Request) -> Optio
         (Method::Post, "/api/library/migrate/start") => body(request).and_then(|r| start(&r)),
         (Method::Get, "/api/library/migrate/status") => status(),
         (Method::Post, "/api/library/migrate/choose") => choose(),
+        (Method::Post, "/api/library/migrate/release") => release(),
         _ => return None,
     })
 }
@@ -76,6 +77,7 @@ fn run(request: &MigrateRequest) -> ApiResult {
     let mut progress = Progress {
         root_id: request.root_id.clone(),
         destination: dest.to_string_lossy().into_owned(),
+        source: source.to_string_lossy().into_owned(),
         ..Default::default()
     };
     migrate::run(&source, &dest, &mut progress, &mut |p| {
@@ -156,4 +158,72 @@ fn choose() -> ApiResult {
         Some(path) => Ok(json!({"path": path})),
         None => Ok(json!({"cancelled": true})),
     }
+}
+
+/// Sends the old folder of the last migration to the trash, once every file has a verified copy.
+fn release() -> ApiResult {
+    if RUNNING.load(Ordering::SeqCst) {
+        return Err("Une migration est en cours.".into());
+    }
+    let file = progress_file()?;
+    let mut state: serde_json::Value = std::fs::read(&file)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or("Aucune migration à finaliser.")?;
+    let text = |key: &str| state[key].as_str().map(PathBuf::from);
+    let (Some(source), Some(dest)) = (text("source"), text("destination")) else {
+        return Err("Aucune migration à finaliser.".into());
+    };
+    if state["state"] != "done" || state["switched"] != true || state["released"] == true {
+        return Err("Il n’y a pas d’ancien dossier à libérer.".into());
+    }
+    let (source, dest) = (
+        platform::Canonical::canonical(&source)
+            .map_err(|_| "L’ancien dossier est introuvable (disque débranché ?).")?,
+        platform::Canonical::canonical(&dest)
+            .map_err(|_| "Le nouveau dossier est introuvable (disque débranché ?).")?,
+    );
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    let overlaps =
+        |other: &std::path::Path| source.starts_with(other) || other.starts_with(&source);
+    if config.library_roots.iter().any(|r| {
+        overlaps(&platform::Canonical::canonical(&r.path).unwrap_or_else(|_| r.path.clone()))
+    }) || source == dest
+    {
+        return Err(
+            "L’ancien dossier est encore utilisé par Libris : rien n’a été supprimé.".into(),
+        );
+    }
+    let freed = migrate::verify_release(&source, &dest)?;
+    let shown = source.to_string_lossy().into_owned();
+    let logged = |status, outcome: &str, message: String| {
+        if let Ok(dir) = super::data_dir() {
+            let detail = Detail {
+                path: shown.clone(),
+                outcome: outcome.into(),
+                message,
+            };
+            let _ = journal::append(
+                &dir,
+                "libération ancien dossier",
+                "Ancien dossier de bibliothèque",
+                status,
+                vec![detail],
+            );
+        }
+    };
+    if let Err(error) = platform::move_to_trash(&source) {
+        logged(Status::Failure, "échec", error.clone());
+        return Err(error);
+    }
+    state["released"] = json!(true);
+    if let Ok(bytes) = serde_json::to_vec(&state) {
+        let _ = crate::store::write_atomic(&file, &bytes);
+    }
+    let message = format!(
+        "Ancien dossier placé dans la Corbeille ({} Mo libérés une fois vidée).",
+        freed / 1_000_000
+    );
+    logged(Status::Success, "Trashed", message.clone());
+    Ok(json!({"message": message}))
 }

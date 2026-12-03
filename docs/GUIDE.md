@@ -23,6 +23,9 @@ Résumé de ta lecture : reprendre ma lecture, ajouts récents, dernières lectu
 - **Doublons** : détection, avec masquage ou fusion des entrées (sans supprimer de fichier).
 - **Import** de fichiers dans la bibliothèque.
 - **Migration** : déplacement de la bibliothèque vers un autre dossier (plan, puis exécution suivie).
+- **Gestion des fichiers** (page d’un tome, section « Fichiers ») : ouvrir avec l’application par défaut, afficher dans le Finder / l’Explorateur, vérifier l’intégrité, déplacer ou renommer (dans les dossiers de la bibliothèque, sans jamais écraser ; couvertures choisies, masquages et fusions suivent le livre), mettre à la corbeille. La corbeille montre d’abord ce qui part (fichier, taille, autres exemplaires, progression, notes) et demande confirmation ; le fichier va dans la Corbeille du système, jamais supprimé définitivement. Si le volume n’a pas de corbeille, l’action est refusée. La progression KOReader (`.sdr`) est toujours conservée.
+- **Intégrité** (bouton de la bibliothèque) : détecte les EPUB, CBZ et ZIP illisibles, tronqués ou corrompus. La vérification se lance à la demande (« Tout revérifier » ignore la mémoire) ; un fichier inchangé n’est pas relu.
+- Après un déplacement de bibliothèque, Paramètres propose de **libérer l’ancien dossier** : il part à la Corbeille seulement si chaque fichier a une copie identique.
 - La progression de lecture vient des fichiers `.sdr` écrits par KOReader sur la liseuse.
 
 ### Lecteur
@@ -59,7 +62,7 @@ Indique l’état de ton serveur Suwayomi local, le dossier de téléchargements
 
 ## Paramètres
 
-Dossiers de livres, liseuse, sauvegardes (créées automatiquement chaque jour, manuelles possibles, vérification et restauration), apparence (thème clair/sombre), à propos.
+Dossiers de livres (avec « Ouvrir » vers les dossiers de données, sauvegardes, connecteurs, liseuse et Suwayomi), liseuse, sauvegardes (créées automatiquement chaque jour, manuelles possibles, vérification et restauration), apparence (thème clair/sombre), à propos.
 
 ## Centre d’aide
 

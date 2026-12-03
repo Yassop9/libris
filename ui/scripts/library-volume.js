@@ -4,6 +4,7 @@ import { macCopy, onReader, removeFromReader, send } from "./series-transfer.js"
 import { openShelvesDialog } from "./library-shelves.js";
 import { extensionOf, percentOf, progressBar, typeLabel, volumeCover } from "./library-volumes.js";
 import { toast, withBusy } from "./ui-kit.js";
+import { mountFileActions } from "./library-files.js";
 
 const where = (copy) => (copy.source_kind === "vivlio" ? "Vivlio" : "Mac");
 
@@ -27,9 +28,10 @@ export function renderVolumePage(container, item, volume, { onShelvesChange } = 
         ${onDevice ? `<button class="button" type="button" data-remove disabled>Retirer de la liseuse</button>` : ""}
         <button class="button" type="button" data-shelf>Ajouter à une étagère</button>
       </div>
-      <details class="volume-files"><summary>Détails du fichier</summary><ul>${volume.copies.map((copy) => `<li><strong>${where(copy)}</strong><span class="journal-path">${escapeHtml(copy.relative_path)}</span><small>${escapeHtml(copy.source_name)} · ${formatSize(copy.size_bytes)}</small></li>`).join("")}</ul></details>
+      <details class="volume-files" data-volume-files></details>
     </div></section>`;
 
+  mountFileActions(container.querySelector("[data-volume-files]"), volume);
   container.querySelector("[data-change-cover]").addEventListener("click", () =>
     import("./library-cover.js").then((m) => m.openCoverPicker({ workId: item.id, volume })));
   container.querySelector("[data-shelf]").addEventListener("click", () =>

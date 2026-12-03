@@ -4,6 +4,7 @@ import { onRouteParam, routeParam, routeSub } from "./navigation.js";
 import { mountSeriesNotes } from "./series-notes.js";
 import { mountSeriesTransfer } from "./series-transfer.js";
 import { mountLibraryDuplicates } from "./library-duplicates.js";
+import { mountLibraryIntegrity } from "./library-files.js";
 import { mountLibraryImport } from "./library-import.js";
 import { loadShelves, openShelvesDialog } from "./library-shelves.js";
 import { renderVolumePage } from "./library-volume.js";
@@ -39,6 +40,7 @@ export async function initializeLibrary() {
   if (!list || !status || !count || !search || !detail || !notes) return;
   mountLibraryImport(page);
   mountLibraryDuplicates(page);
+  mountLibraryIntegrity(page);
 
   try {
     const [catalog, shelves] = await Promise.all([loadCatalog(), loadShelves().catch(() => [])]);

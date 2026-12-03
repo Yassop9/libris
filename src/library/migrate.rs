@@ -38,6 +38,9 @@ pub struct Progress {
     pub skipped: u64,
     pub failed: Vec<FileResult>,
     pub switched: bool,
+    /// Folder that was copied from; kept until the user frees it.
+    pub source: String,
+    pub released: bool,
     pub error: Option<String>,
     pub updated: u64,
 }
@@ -214,6 +217,37 @@ fn copy_one(src: &Path, target: &Path) -> (&'static str, String) {
     }
 }
 
+/// Before the old folder goes to the trash: every file in it must have a byte-identical copy
+/// in the new one (macOS junk files excepted). Returns the number of bytes freed.
+pub fn verify_release(source: &Path, dest: &Path) -> Result<u64, String> {
+    let junk = |rel: &Path| {
+        let name = rel
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        name == ".DS_Store" || name.starts_with("._") || name.ends_with(".part")
+    };
+    let mut missing = Vec::new();
+    let mut bytes = 0;
+    for (rel, size) in list_files(source)? {
+        if junk(&rel) {
+            continue;
+        }
+        bytes += size;
+        if !fsops::identical(&source.join(&rel), &dest.join(&rel)) {
+            missing.push(rel);
+        }
+    }
+    match missing.first() {
+        None => Ok(bytes),
+        Some(first) => Err(format!(
+            "{} fichier(s) n’ont pas de copie identique dans le nouveau dossier (ex. {}) : rien n’a été supprimé.",
+            missing.len(),
+            first.display()
+        )),
+    }
+}
+
 /// Points the root `id` at `new_path`; the id stays stable so notes and links keep working.
 pub fn switch_root(
     roots: &mut [super::LibraryRoot],
@@ -285,6 +319,21 @@ mod tests {
         assert_eq!(p.state, "failed");
         assert_eq!(p.failed.len(), 1);
         assert_eq!(fs::read(t.dst().join("a.epub")).unwrap(), b"ZZZZ");
+    }
+
+    #[test]
+    fn release_requires_an_identical_copy_of_every_file() {
+        let t = Tmp::new();
+        assert!(verify_release(&t.src(), &t.dst())
+            .unwrap_err()
+            .contains("2 fichier(s)"));
+        go(&t, Some(1 << 30));
+        fs::write(t.src().join(".DS_Store"), "junk").unwrap();
+        assert_eq!(verify_release(&t.src(), &t.dst()).unwrap(), 10);
+        fs::write(t.dst().join("a.epub"), "AAAB").unwrap();
+        assert!(verify_release(&t.src(), &t.dst())
+            .unwrap_err()
+            .contains("a.epub"));
     }
 
     #[test]
