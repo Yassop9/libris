@@ -595,7 +595,7 @@ function recentTiles(map) {
     ["Cette semaine", formatDuration(week), deltaText(week, sumRange(map, addDays(monday, -7), addDays(today, -7)), "vs la semaine dernière au même jour")],
     ["Moyenne par jour", formatDuration(avg), `sur 30 jours · ${deltaText(avg, sumRange(map, addDays(today, -59), addDays(today, -30)) / 30, "vs les 30 jours d’avant")}`],
   ];
-  return `<section class="metric-grid">${tiles.map(([label, value, detail]) => metric(label, value, detail)).join("")}</section>`;
+  return `<section class="metric-grid metric-grid-three">${tiles.map(([label, value, detail]) => metric(label, value, detail)).join("")}</section>`;
 }
 
 /** Bars over a chosen period (30 days, 90 days, one year), by day or by week, with the change against the previous period. */
@@ -702,5 +702,5 @@ function timelineInner() {
   const axis = `<li class="timeline-row timeline-axis" aria-hidden="true"><span></span><span></span><svg viewBox="0 0 ${W} 16" preserveAspectRatio="none">${years.map((y) => `<line class="chart-base" x1="${x(`${y}-01-01`)}" x2="${x(`${y}-01-01`)}" y1="0" y2="16"/>`).join("")}</svg><small>${years.join(" · ")}</small></li>`;
   const sorts = [["recent", "Plus récentes"], ["chrono", "Ordre chronologique"]].map(([k, text]) => `<button class="filter-chip${ui.timelineSort === k ? " active" : ""}" type="button" data-timeline-sort="${k}" aria-pressed="${ui.timelineSort === k}">${text}</button>`).join("");
   const more = all.length > 15 ? `<button class="filter-chip" type="button" data-timeline-all>${ui.timelineAll ? "Réduire" : `Afficher les ${all.length} œuvres`}</button>` : "";
-  return `<div class="section-heading stats-heading"><div><h2>Frise des œuvres</h2><p>${all.length} œuvre(s) · un trait par jour de lecture · du ${escapeHtml(shortDate(origin))} à aujourd’hui</p></div><div class="stats-nav">${sorts}</div></div><ol class="timeline">${axis}${rows}</ol>${more}`;
+  return `<div class="section-heading stats-heading"><div><h2>Frise des œuvres</h2><p>${all.length} œuvre(s) · un trait par jour de lecture · du ${escapeHtml(shortDate(origin))} à aujourd’hui</p></div><div class="stats-nav">${sorts}</div></div><ol class="works-timeline">${axis}${rows}</ol>${more}`;
 }

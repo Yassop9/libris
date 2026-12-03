@@ -4,6 +4,7 @@ use crate::config::AppConfig;
 use crate::device::detect::discover as discover_vivlio;
 use crate::library::{news, storage};
 use serde_json::json;
+use std::path::PathBuf;
 use tiny_http::{Method, Request};
 
 pub(super) fn route(
@@ -53,6 +54,13 @@ fn storage_report() -> super::ApiResult {
         .collect();
     if let Some(path) = &vivlio {
         places.push(("Vivlio".to_owned(), path.clone()));
+    }
+    // The computer's own disk, unless a library folder already lives on it.
+    if let Some(data) = crate::config::config_path()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+    {
+        places.push(("Cet ordinateur".to_owned(), data));
     }
     let (heaviest, heaviest_on_reader) = storage::heaviest(&catalog, 8);
     Ok(json!({

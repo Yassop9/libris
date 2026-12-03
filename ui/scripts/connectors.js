@@ -180,6 +180,14 @@ async function initializeAnna(root) {
   };
   query.addEventListener("input", syncLink);
   syncLink();
+  // Copying a results page puts its HTML on the clipboard, record links included; its plain text has none.
+  paste.addEventListener("paste", (event) => {
+    const html = event.clipboardData?.getData("text/html");
+    if (!html) return;
+    event.preventDefault();
+    paste.value = html;
+    status.textContent = "Page collée avec ses liens : clique « Importer les fiches ».";
+  });
   file.addEventListener("change", async () => {
     if (file.files[0]) paste.value = await file.files[0].text();
   });

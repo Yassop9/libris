@@ -6,6 +6,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Anna’s Archive : une page de résultats copiée puis collée dans Libris est importée avec ses liens (le collage garde le HTML), et les fiches sans classes CSS gardent leur titre ; le message d’erreur explique quoi importer.
+- Statistiques : espacement entre les blocs, icônes des tuiles, badges qui ne s’étirent plus, dates de la frise qui ne sont plus coupées, carte vide masquée.
+
 - Windows : `libris.exe` lie le runtime C en statique ; il démarrait mal sur un Windows sans Visual C++ Redistributable (`VCRUNTIME140.dll` introuvable). La construction refuse désormais un exécutable qui en dépend.
 - Paquets Windows : Node.js officiel inclus (SHA-256 vérifié), les light novels fonctionnent sans installation ; DMG et paquets Windows passent à Node 24.23.0 LTS.
 - Messages d’erreur : l’aide Node.js ne propose plus Homebrew sous Windows ; un remplacement échoué sur la liseuse indique où se trouve l’ancien fichier.
@@ -13,6 +16,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - Redémarrage : la page attend le nouveau processus du serveur avant de se recharger.
 
 ### Ajouté
+
+- Barre latérale repliable en rail d’icônes (bouton en haut à gauche, choix mémorisé, infobulles, accessible au clavier et aux lecteurs d’écran).
+- Bas de la barre latérale : espace libre de chaque disque (dossiers de la bibliothèque, Vivlio, cet ordinateur), en jaune au-delà de 85 % et en rouge au-delà de 95 %.
 
 - Statistiques : période réglable (30 jours, 90 jours, 1 an) avec comparaison, repères du jour, de la semaine et moyenne, répartition par œuvre (temps daté ou historique, liseuse et Tachimanga réunis), frise chronologique des œuvres lues.
 - Tachimanga : interrupteur d’activation, dossier de sauvegardes .tmb surveillé (import idempotent), couvertures des œuvres non associées téléchargées par le client HTTPS protégé et mises en cache.

@@ -52,15 +52,12 @@
     <a class="settings-link" href="#settings" data-page="settings"
       ><span class="nav-icon" data-icon="cog-6-tooth"></span><span>Paramètres</span></a
     >
-    <a class="connection-card" href="#device" data-page="device">
-      <div class="connection-heading">
-        <span class="status-dot muted" id="vivlio-status-dot"></span><strong id="vivlio-status-label">Recherche de la liseuse…</strong>
-      </div>
-      <div class="connection-meta">
-        <span id="vivlio-space-label">—</span><span id="vivlio-volume-label">USB</span>
-      </div>
-      <div class="storage-track"><span id="vivlio-space-bar" style="width: 0%"></span></div>
-    </a>
+    <div class="connection-card">
+      <a class="connection-heading" href="#device" data-page="device">
+        <span class="status-dot muted" id="vivlio-status-dot"></span><strong id="vivlio-status-label">Recherche de la liseuse…</strong><small id="vivlio-volume-label"></small>
+      </a>
+      <ul class="disk-list" id="sidebar-disks" aria-label="Stockage des disques"></ul>
+    </div>
     <div class="profile">
       <span class="profile-avatar" data-icon="book-open" aria-hidden="true"></span
       ><span

@@ -8,23 +8,30 @@ export async function refreshDeviceSummary() {
   const label = document.querySelector("#vivlio-status-label");
   if (!label) return;
   const dot = document.querySelector("#vivlio-status-dot");
-  const space = document.querySelector("#vivlio-space-label");
   const volume = document.querySelector("#vivlio-volume-label");
-  const bar = document.querySelector("#vivlio-space-bar");
-  try {
-    const device = await apiGet("/api/device");
-    label.textContent = device.connected ? "Vivlio branchée" : "Vivlio débranchée";
-    dot?.classList.toggle("online", device.connected);
-    dot?.classList.toggle("muted", !device.connected);
-    volume.textContent = device.name || "USB";
-    space.textContent = device.free_bytes == null ? "Espace indisponible" : `${formatSize(device.free_bytes)} libres`;
-    const used = device.total_bytes && device.free_bytes != null
-      ? Math.max(0, 100 - (device.free_bytes / device.total_bytes) * 100) : 0;
-    bar.style.width = `${used}%`;
-  } catch {
+  const disks = document.querySelector("#sidebar-disks");
+  const [device, storage] = await Promise.allSettled([apiGet("/api/device"), apiGet("/api/library/storage")]);
+  if (device.status === "fulfilled") {
+    const connected = device.value.connected;
+    label.textContent = connected ? "Vivlio branchée" : "Vivlio débranchée";
+    dot?.classList.toggle("online", connected);
+    dot?.classList.toggle("muted", !connected);
+    volume.textContent = connected ? device.value.name || "USB" : "";
+  } else {
     label.textContent = "État de la liseuse indisponible";
-    space.textContent = "";
   }
+  disks.innerHTML = storage.status === "fulfilled" && storage.value.disks.length
+    ? storage.value.disks.map(diskRow).join("")
+    : `<li class="disk-empty">${storage.status === "fulfilled" ? "Aucun disque à afficher" : "Espace disque indisponible"}</li>`;
+}
+
+function diskRow(disk) {
+  const used = disk.total_bytes ? Math.round((disk.used_bytes / disk.total_bytes) * 100) : 0;
+  const level = used >= 95 ? " critical" : used >= 85 ? " warning" : "";
+  return `<li class="disk-row" title="${escapeHtml(`${disk.name} : ${formatSize(disk.used_bytes)} utilisés sur ${formatSize(disk.total_bytes)} (${used} %)`)}">
+    <div class="disk-meta"><span>${escapeHtml(disk.name)}</span><small>${formatSize(disk.free_bytes)} libres</small></div>
+    <div class="storage-track${level}" role="meter" aria-label="${escapeHtml(disk.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><span style="width:${used}%"></span></div>
+  </li>`;
 }
 
 const ROW_CAP = 200;

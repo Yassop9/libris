@@ -135,8 +135,10 @@ pub fn parse(html: &str) -> Result<Vec<Record>, String> {
     }
     let mut records: Vec<Record> = Vec::new();
     let mut texts: Vec<Vec<String>> = Vec::new();
-    // Current anchor: (is title link, icon class seen, collected text).
-    let mut anchor: Option<(bool, String, String)> = None;
+    // Text of each card's first record link: the title when the page lost its classes (copied, not saved).
+    let mut first_links: Vec<String> = Vec::new();
+    // Current anchor: (is title link, is record link, icon class seen, collected text).
+    let mut anchor: Option<(bool, bool, String, String)> = None;
     for tok in tokenize(html) {
         match tok {
             Tok::Open(tag, attrs) if tag == "a" => {
@@ -152,10 +154,11 @@ pub fn parse(html: &str) -> Result<Vec<Record>, String> {
                             ..Default::default()
                         });
                         texts.push(vec![]);
+                        first_links.push(String::new());
                     }
                 }
                 let title = md5.is_some() && attr(&attrs, "class").contains("js-vim-focus");
-                anchor = Some((title, String::new(), String::new()));
+                anchor = Some((title, md5.is_some(), String::new(), String::new()));
             }
             Tok::Open(tag, attrs) if tag == "img" => {
                 if let Some(r) = records.last_mut().filter(|r| r.cover.is_none()) {
@@ -166,13 +169,21 @@ pub fn parse(html: &str) -> Result<Vec<Record>, String> {
                 }
             }
             Tok::Open(_, attrs) => {
-                if let Some((_, icons, _)) = anchor.as_mut() {
+                if let Some((_, _, icons, _)) = anchor.as_mut() {
                     icons.push_str(attr(&attrs, "class"));
                 }
             }
             Tok::Close(tag) if tag == "a" => {
-                if let (Some((title, icons, text)), Some(r)) = (anchor.take(), records.last_mut()) {
+                if let (Some((title, record_link, icons, text)), Some(r)) =
+                    (anchor.take(), records.last_mut())
+                {
                     let text = clean(&text);
+                    if let Some(first) = first_links
+                        .last_mut()
+                        .filter(|f| record_link && f.is_empty())
+                    {
+                        *first = text.chars().take(300).collect();
+                    }
                     if title && r.title.is_empty() {
                         r.title = text.chars().take(300).collect();
                     } else if icons.contains("mdi--user-edit") && r.author.is_empty() {
@@ -184,7 +195,7 @@ pub fn parse(html: &str) -> Result<Vec<Record>, String> {
             }
             Tok::Close(_) => {}
             Tok::Text(t) => {
-                if let Some((_, _, text)) = anchor.as_mut() {
+                if let Some((_, _, _, text)) = anchor.as_mut() {
                     text.push_str(&t);
                 }
                 if let Some(list) = texts.last_mut() {
@@ -194,6 +205,11 @@ pub fn parse(html: &str) -> Result<Vec<Record>, String> {
         }
     }
     records.iter_mut().zip(&texts).for_each(|(r, t)| fill(r, t));
+    for (r, first) in records.iter_mut().zip(first_links) {
+        if r.title.is_empty() {
+            r.title = first;
+        }
+    }
     records.retain(|r| !r.title.is_empty());
     if records.is_empty() {
         let lower = html.to_ascii_lowercase();
@@ -214,7 +230,7 @@ pub fn parse(html: &str) -> Result<Vec<Record>, String> {
         {
             Ok(vec![])
         } else {
-            Err("Structure de page inconnue : aucune fiche /md5/ trouvée. Importe la page de résultats Anna's Archive enregistrée en HTML.".into())
+            Err("Structure de page inconnue : aucune fiche /md5/ trouvée. Importe la page de résultats d’une recherche (pas la page d’un livre), enregistrée en HTML ou copiée puis collée ici.".into())
         };
     }
     Ok(records)
@@ -286,6 +302,27 @@ mod tests {
     <div class="flex pt-3"><a href="https://evil.example/md5/ffffffffffffffffffffffffffffffff" class="js-vim-focus">Faux</a></div>
     <div class="flex pt-3"><a href="/md5/fedcba9876543210fedcba9876543210" class="js-vim-focus">Autre livre</a><div>English [en] · pdf</div></div>
     </body></html>"#;
+
+    /// Copied from the browser (clipboard HTML): absolute links, classes and icons stripped.
+    #[test]
+    fn copied_results_without_classes_keep_their_titles() {
+        let html = r#"<meta charset="utf-8"><div><a href="https://annas-archive.gd/md5/0123456789abcdef0123456789abcdef"><img src="https://covers.example.org/c.jpg"></a>
+        <a href="https://annas-archive.gd/md5/0123456789abcdef0123456789abcdef">Harry Potter à l’école des sorciers</a>
+        <a href="https://annas-archive.gd/search?q=rowling">J.K. Rowling</a>
+        <div>French [fr] · EPUB · 2.1MB · 1998</div></div>"#;
+        let records = parse(html).unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].title, "Harry Potter à l’école des sorciers");
+        assert_eq!(records[0].formats, ["EPUB"]);
+        assert_eq!(records[0].year, Some(1998));
+    }
+
+    /// A record page's visible text (no link) is refused with a message saying what to import.
+    #[test]
+    fn plain_text_is_refused_with_guidance() {
+        let error = parse("SLUM [unaffiliated] ↗\nShadowlibs [unaffiliated] ↗").unwrap_err();
+        assert!(error.contains("page de résultats"), "{error}");
+    }
 
     #[test]
     fn parses_cards_from_synthetic_export() {
