@@ -6,6 +6,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Recherche de light novels : la case de l’onglet « Light novels » cherche aussi dans les sources en ligne actives (elle ne cherchait que dans les dossiers, ce qui faisait croire que les sources ne marchaient pas) ; le panneau « État des sources » a retrouvé ses marges.
+
 - Anna’s Archive : une page de résultats copiée puis collée dans Libris est importée avec ses liens (le collage garde le HTML), et les fiches sans classes CSS gardent leur titre ; le message d’erreur explique quoi importer.
 - Statistiques : espacement entre les blocs, icônes des tuiles, badges qui ne s’étirent plus, dates de la frise qui ne sont plus coupées, carte vide masquée.
 

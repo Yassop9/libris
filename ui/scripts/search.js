@@ -252,6 +252,13 @@ export function initializeSearch() {
     } catch (error) {
       novelResults.innerHTML = `<div class="empty-state"><strong>Recherche impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
     }
+    // One box for both: the same title is also searched in the online sources.
+    const online = root.querySelector("[data-ln-form]");
+    const title = novelForm.elements.query.value.trim();
+    if (title && online && !online.elements.source.disabled) {
+      online.elements.q.value = title;
+      online.requestSubmit();
+    }
   });
 }
 

@@ -742,6 +742,8 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 
 /* === Light novels === */
 .ln-online { margin-top: 28px; }
+.ln-online [data-ln-sources] { display: grid; gap: 10px; margin-bottom: 16px; padding: 16px; }
+.ln-online [data-ln-sources] .section-heading { margin-bottom: 6px; }
 .ln-form { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px; margin-bottom: 16px; }
 .ln-form select, .ln-form input[type="search"], .ln-download input, .ln-download select { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
 .ln-form input[type="search"] { flex: 1; min-width: 200px; }
