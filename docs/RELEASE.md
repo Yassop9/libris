@@ -1,3 +1,4 @@
+<!-- catégorie : Développement -->
 # Publier une version
 
 Les installateurs sont construits par GitHub Actions (workflow **Distributions**, `.github/workflows/release.yml`). Rien n'est publié automatiquement : le workflow crée une Release **en brouillon** que tu relis puis publies toi-même. Ce guide décrit ce que tu fais à la main ; le workflow ne pousse jamais de tag.

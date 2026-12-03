@@ -2,6 +2,7 @@ import { initializeNavigation } from "./navigation.js";
 import { initializeTheme } from "./theme.js";
 import { renderIcons } from "./icons.js";
 import { refreshDeviceSummary } from "./device.js";
+import { initializeAppExtras } from "./app-extras.js";
 
 async function mount(selector, path) {
   const response = await fetch(path);
@@ -18,6 +19,7 @@ try {
   initializeTheme();
   initializeNavigation();
   refreshDeviceSummary();
+  initializeAppExtras();
 } catch (error) {
   document.querySelector("#page-content").innerHTML =
     `<section class="empty-state"><strong>Libris n’a pas pu démarrer</strong><p>${error.message}</p></section>`;

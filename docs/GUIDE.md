@@ -1,3 +1,4 @@
+<!-- catégorie : Utiliser Libris -->
 # Guide d’utilisation
 
 Libris s’utilise dans le navigateur, à l’adresse `http://127.0.0.1:8766`, pendant que l’application tourne. La navigation de gauche donne accès à chaque page. Les noms ci-dessous sont ceux de l’interface.
@@ -93,6 +94,18 @@ Les téléchargements et l’import fonctionnent sous macOS et Windows ; le dém
 
 Dossiers de livres (avec « Ouvrir » vers les dossiers de données, sauvegardes, connecteurs, liseuse et Suwayomi), liseuse, sauvegardes (créées automatiquement chaque jour, manuelles possibles, vérification et restauration), apparence (thème clair/sombre), à propos.
 
+Dans « À propos » : **Fermer Libris quand la page est fermée** (désactivé par défaut ; Libris s’arrête environ deux minutes après la fermeture de l’onglet, jamais pendant une opération), **Redémarrer Libris**, **Quitter Libris** (refusés tant qu’un transfert ou une opération est en cours) et **Vérifier les mises à jour** (uniquement quand tu cliques ; compare avec la dernière version publique, ne télécharge ni n’installe rien et indique simplement « indisponible » si aucune version publique n’existe). Au premier lancement, un écran d’accueil explique les premiers pas.
+
+Options de lancement : `--no-browser`, `--auto-quit` (ou `LIBRIS_AUTO_QUIT=1`), `--port N` (ou `LIBRIS_PORT`, 1024 à 65535 ; l’interface n’accepte que cet hôte et ce port), `--demo` (ou `LIBRIS_DEMO=1`) et `--smoke-test`.
+
+### Mode démonstration
+
+`libris --demo` ouvre Libris sur un profil temporaire avec une bibliothèque et une liseuse fictives (port 8767 par défaut, bandeau « Mode démonstration »). Tes vraies données ne sont ni lues ni modifiées ; le profil est supprimé à la fermeture. `libris --smoke-test` lance ce même profil sur un port libre, vérifie les routes principales et se termine par le code 0 si tout va bien.
+
+## Ranger une série dans ma bibliothèque
+
+Sur la page d’une série, « Ranger dans ma bibliothèque… » déplace ses fichiers sur le disque vers le dossier d’une étagère (un dossier de premier niveau d’un dossier de bibliothèque ; tu peux en créer un). Un aperçu liste chaque fichier ; rien ne bouge avant « Ranger ». Le dossier de la série est conservé, rien n’est écrasé (un fichier du même nom reste en place), les couvertures choisies, notes et étagères virtuelles suivent, et le déplacement est inscrit au journal. Les fichiers de la liseuse ne bougent pas.
+
 ## Centre d’aide
 
-FAQ intégrée à l’application.
+FAQ intégrée et documentation (ces guides) consultables dans l’application.

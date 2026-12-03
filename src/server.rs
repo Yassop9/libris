@@ -5,8 +5,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tiny_http::{Header, Method, Response, Server};
 
-const ADDRESS: &str = "127.0.0.1:8766";
-
 /// Prints a message; in a release Windows build (no console) it goes to `libris.log` in the data folder.
 pub fn report(message: &str) {
     #[cfg(all(windows, not(debug_assertions)))]
@@ -30,14 +28,15 @@ pub fn report(message: &str) {
 /// True when something answers on the port with Libris' own `/api/app` signature.
 fn libris_already_running() -> bool {
     use std::io::{Read, Write};
+    let address = crate::app::address();
     let Ok(mut stream) = std::net::TcpStream::connect_timeout(
-        &ADDRESS.parse().expect("adresse valide"),
+        &address.parse().expect("adresse valide"),
         std::time::Duration::from_secs(2),
     ) else {
         return false;
     };
     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-    let request = "GET /api/app HTTP/1.0\r\nHost: 127.0.0.1:8766\r\n\r\n";
+    let request = format!("GET /api/app HTTP/1.0\r\nHost: {address}\r\n\r\n");
     let mut body = String::new();
     stream.write_all(request.as_bytes()).is_ok()
         && stream.read_to_string(&mut body).is_ok()
@@ -46,7 +45,7 @@ fn libris_already_running() -> bool {
 
 /// Opens the default browser on Libris (best effort).
 fn open_browser() {
-    let url = format!("http://{ADDRESS}");
+    let url = format!("http://{}", crate::app::address());
     let mut command = if cfg!(target_os = "macos") {
         std::process::Command::new("open")
     } else if cfg!(windows) {
@@ -57,10 +56,50 @@ fn open_browser() {
     let _ = command.arg(url).spawn();
 }
 
+/// Binds the port. A copy started by "Redémarrer" waits for its predecessor to release it.
+fn bind(address: &str) -> Result<Server, Box<dyn Error + Send + Sync>> {
+    let patient = std::env::var("LIBRIS_RESTARTED").as_deref() == Ok("1");
+    let attempts = if patient { 75 } else { 1 };
+    let mut last = None;
+    for attempt in 0..attempts {
+        match Server::http(address) {
+            Ok(server) => return Ok(server),
+            Err(error) => last = Some(error),
+        }
+        if attempt + 1 < attempts {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+    Err(last.expect("au moins une tentative"))
+}
+
+/// Stops Libris once the page has been closed (see `app::should_stop`), when the setting or
+/// `--auto-quit` asks for it.
+fn watch_interface() {
+    std::thread::spawn(|| loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let enabled = crate::config::config_path()
+            .ok()
+            .and_then(|c| c.parent().map(crate::app::auto_quit_enabled))
+            .unwrap_or_else(crate::app::auto_quit_forced);
+        if crate::app::should_stop(
+            enabled,
+            crate::app::last_beat(),
+            crate::store::now_secs(),
+            crate::app::busy(),
+            crate::app::grace_secs(),
+        ) {
+            crate::app::quit();
+        }
+    });
+}
+
 pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
-    let open = !std::env::args().any(|a| a == "--no-browser")
-        && std::env::var("LIBRIS_NO_BROWSER").as_deref() != Ok("1");
-    let server = match Server::http(ADDRESS) {
+    let open = !crate::app::no_browser();
+    let port = crate::app::configured_port()?;
+    let address = crate::app::address();
+    debug_assert_eq!(port, crate::app::port());
+    let server = match bind(&address) {
         Ok(server) => server,
         Err(error) => {
             if libris_already_running() {
@@ -70,11 +109,12 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
                 std::process::exit(0);
             }
             report(&format!(
-                "Le port 8766 est déjà utilisé par un autre programme ({error}). Ferme-le puis relance Libris."
+                "Le port {port} est déjà utilisé par un autre programme ({error}). Ferme-le puis relance Libris."
             ));
             std::process::exit(1);
         }
     };
+    watch_interface();
     let ui_root = crate::resources::ui_dir()?;
     // Daily safety copy of Libris data; a failure must never stop the server.
     let backup = crate::config::config_path()
@@ -107,8 +147,13 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
         });
     }
 
-    println!("Libris est disponible sur http://{ADDRESS}");
+    println!("Libris est disponible sur http://{address}");
     println!("Arrête le serveur avec Ctrl+C.");
+    if crate::app::demo() {
+        println!(
+            "MODE DÉMONSTRATION : bibliothèque et liseuse fictives, dans un dossier temporaire."
+        );
+    }
     if open {
         open_browser();
     }

@@ -1,3 +1,4 @@
+<!-- catégorie : Développement -->
 # Développement
 
 ## Prérequis
@@ -41,12 +42,16 @@ Libris ne lit pas de fichier `.env` : ce sont de simples variables du processus.
 | `LIBRIS_NODE` | Chemin de l’exécutable Node.js utilisé pour les light novels. |
 | `LIBRIS_UI_DIR` | Dossier de l’interface (`ui/`) ; sinon à côté de l’exécutable, dans le bundle macOS, puis dans les sources en debug. |
 | `LIBRIS_SUWAYOMI_DATA` | Dossier de données de Suwayomi (`server.conf`, journaux) à la place de `Tachidesk` dans le dossier par défaut du système. |
+| `LIBRIS_PORT` | Port d’écoute (1024–65535, défaut 8766 ; 8767 en démonstration). L’hôte et l’origine acceptés suivent ce port. |
+| `LIBRIS_AUTO_QUIT` / `LIBRIS_AUTO_QUIT_GRACE` | `1` : s’arrête quand la page ne bat plus ; délai en secondes (défaut 120). |
+| `LIBRIS_DEMO` / `LIBRIS_DEMO_DIR` | Profil de démonstration temporaire (`--demo`) ; le second est géré par Libris. |
+| `LIBRIS_DOCS_DIR` | Dossier de documentation du centre d’aide. |
 | `LIBRIS_NO_BROWSER` | `1` : n’ouvre pas le navigateur au démarrage (comme `--no-browser`). |
 | `GV_MANGAS` | Dossier de l’ancien Gestionnaire Vivlio dont `.cache/tachimanga.json` est importé une fois (par défaut `~/Mangas`). |
 | `LIBRIS_ROOTS` | Utilisée par des tests de rapatriement (`src/device/retrieve.rs`). |
 | `LIBRIS_VIVLIO_PATH`, `LIBRIS_LN_LIVE`, `LIBRIS_LEGACY_CACHE` | Tests ignorés (liseuse réelle, plugin en ligne, cache de l’ancienne application). |
 
-Le port (`127.0.0.1:8766`) est fixé dans le code (`src/server.rs`) ; le dossier `ui` est trouvé par `src/resources.rs`.
+Le port (`127.0.0.1:8766` par défaut, `LIBRIS_PORT`) est lu par `src/app.rs` ; le dossier `ui` est trouvé par `src/resources.rs`.
 
 ## Architecture
 
@@ -70,7 +75,7 @@ src/platform/      sélecteur de dossier natif, miniatures
 
 ### Routage de l’API
 
-`src/api/mod.rs::handle` vérifie d’abord l’hôte et l’origine (`local_host`, `same_origin` : seuls `127.0.0.1:8766` et `localhost:8766`), puis chaîne les modules :
+`src/api/mod.rs::handle` vérifie d’abord l’hôte et l’origine (`local_host`, `same_origin` : seuls `127.0.0.1:<port>` et `localhost:<port>`), puis chaîne les modules :
 
 ```rust
 library::route(&method, &path, &mut request)

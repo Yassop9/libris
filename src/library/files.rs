@@ -35,11 +35,9 @@ fn clean_name(name: &str, extension: &str) -> Result<String, String> {
     })
 }
 
-/// Where `source` would land in `root`/`folder`/`name`. Checks confinement and refuses to
-/// overwrite; creates nothing. `folder` uses `/`; empty means the root itself.
-pub fn plan_move(root: &Path, source: &Path, folder: &str, name: &str) -> Result<PathBuf, String> {
-    let extension = source.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let name = clean_name(name, extension)?;
+/// The folder `root`/`folder` (`/` separators, empty = the root) after the confinement checks;
+/// creates nothing. A link in the existing part of the path must not lead out of the root.
+pub fn plan_folder(root: &Path, folder: &str) -> Result<PathBuf, String> {
     let mut target = root.to_path_buf();
     for part in folder
         .replace('\\', "/")
@@ -57,7 +55,6 @@ pub fn plan_move(root: &Path, source: &Path, folder: &str, name: &str) -> Result
         }
         target.push(part);
     }
-    // A symbolic link in the existing part of the path must not lead out of the root.
     let existing = target.ancestors().find(|p| p.exists()).unwrap_or(root);
     let real = existing.canonical().map_err(|e| e.to_string())?;
     if !real.starts_with(root) {
@@ -69,6 +66,15 @@ pub fn plan_move(root: &Path, source: &Path, folder: &str, name: &str) -> Result
     {
         return Err("Dossier refusé.".into());
     }
+    Ok(target)
+}
+
+/// Where `source` would land in `root`/`folder`/`name`. Checks confinement and refuses to
+/// overwrite; creates nothing. `folder` uses `/`; empty means the root itself.
+pub fn plan_move(root: &Path, source: &Path, folder: &str, name: &str) -> Result<PathBuf, String> {
+    let extension = source.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let name = clean_name(name, extension)?;
+    let mut target = plan_folder(root, folder)?;
     target.push(name);
     if target.exists() {
         let same =
