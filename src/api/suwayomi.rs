@@ -5,8 +5,8 @@ use crate::journal::{self, Detail, Status};
 use crate::platform;
 use crate::platform::Canonical;
 use crate::suwayomi::{
-    self, import_chapters, new_chapters, scan_downloads, ChapterKey, DiskChapter, ImportStatus,
-    DEFAULT_BASE_URL,
+    self, access, import_chapters, new_chapters, scan_downloads, ChapterKey, DiskChapter,
+    ImportStatus, DEFAULT_BASE_URL,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -23,6 +23,15 @@ pub(super) fn route(
         (Method::Get, "/api/suwayomi/chapters") => chapters(),
         (Method::Post, "/api/suwayomi/downloads/select") => select_downloads(),
         (Method::Post, "/api/suwayomi/start") => start(),
+        (Method::Post, "/api/suwayomi/stop") => stop(),
+        (Method::Post, "/api/suwayomi/repos") => {
+            body::<RepoRequest>(request, 8 * 1024).and_then(repos)
+        }
+        (Method::Post, "/api/suwayomi/access") => {
+            body::<AccessRequest>(request, 4096).and_then(set_access)
+        }
+        (Method::Post, "/api/suwayomi/credentials") => regenerate_credentials(),
+        (Method::Get, "/api/suwayomi/koreader") => koreader(),
         (Method::Post, "/api/suwayomi/import") => {
             // Ids are relative paths: a large selection outgrows the default 64 KB body limit.
             super::read_bytes(request, 4 * 1024 * 1024)
@@ -40,17 +49,47 @@ fn base_url(config: &AppConfig) -> String {
         .unwrap_or_else(|| DEFAULT_BASE_URL.into())
 }
 
+fn body<T: for<'de> Deserialize<'de>>(request: &mut Request, limit: u64) -> Result<T, String> {
+    let bytes = super::read_bytes(request, limit)?;
+    serde_json::from_slice(&bytes).map_err(|_| "Requête invalide.".to_string())
+}
+
+fn server_conf() -> Result<PathBuf, String> {
+    Ok(access::server_data_dir()
+        .ok_or("Dossier de données Suwayomi introuvable.")?
+        .join("server.conf"))
+}
+
 fn status() -> super::ApiResult {
     let config = AppConfig::load().map_err(|e| e.to_string())?;
-    let url = base_url(&config);
-    let server = suwayomi::status(&url);
+    let dir = super::data_dir()?;
+    let settings = access::load(&dir);
+    let client = suwayomi::Client::new(&base_url(&config), &dir);
+    let url = client
+        .as_ref()
+        .map_or_else(|_| base_url(&config), |c| c.base_url().to_string());
+    let server = client.and_then(|c| {
+        // Access may have been widened without a restart yet: the server then still listens on loopback.
+        c.status().or_else(|e| {
+            c.loopback(&base_url(&config))
+                .and_then(|l| l.status())
+                .map_err(|_| e)
+        })
+    });
+    let creds = access::server_data_dir().and_then(|d| access::credentials(&d));
     Ok(json!({
         "url": url,
         "running": server.is_ok(),
         "version": server.as_ref().ok().map(|s| s.version.clone()),
         "library_size": server.as_ref().ok().map(|s| s.library_size),
+        "extensions": server.as_ref().ok().map(|s| s.extensions.clone()),
+        "repos": server.as_ref().ok().map(|s| s.repos.clone()),
         "error": server.err(),
         "installed": suwayomi::default_app_dir().is_some(),
+        "started_by_libris": suwayomi::started_by_libris(&dir),
+        "access": settings.access,
+        "bind_ip": settings.bind_ip,
+        "auth": {"enabled": creds.is_some(), "username": creds.map(|c| c.username)},
         "downloads": config.suwayomi_downloads,
         "roots": config.library_roots.iter()
             .map(|r| json!({"id": r.id, "name": r.name}))
@@ -61,12 +100,102 @@ fn status() -> super::ApiResult {
 fn start() -> super::ApiResult {
     let config = AppConfig::load().map_err(|e| e.to_string())?;
     let app_dir = suwayomi::default_app_dir()
-        .ok_or("Suwayomi n’est pas installé dans ~/Applications (Suwayomi-Server…).")?;
-    // Suwayomi's own default data folder on macOS.
-    let home = std::env::var_os("HOME").ok_or("Dossier utilisateur introuvable.")?;
-    let data = PathBuf::from(home).join("Library/Application Support/Tachidesk");
-    let message = suwayomi::start(&app_dir, &data, &base_url(&config))?;
+        .ok_or("Suwayomi n’est pas installé (dossier Suwayomi-Server… introuvable).")?;
+    let data = access::server_data_dir().ok_or("Dossier de données Suwayomi introuvable.")?;
+    let message = suwayomi::start(&app_dir, &data, &super::data_dir()?, &base_url(&config))?;
     Ok(json!({"message": message}))
+}
+
+fn stop() -> super::ApiResult {
+    Ok(json!({"message": suwayomi::stop(&super::data_dir()?)?}))
+}
+
+#[derive(Deserialize)]
+struct RepoRequest {
+    action: String,
+    url: String,
+}
+
+fn repos(request: RepoRequest) -> super::ApiResult {
+    let add = match request.action.as_str() {
+        "add" => true,
+        "remove" => false,
+        _ => return Err("Action inconnue.".into()),
+    };
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    let client = suwayomi::Client::new(&base_url(&config), &super::data_dir()?)?;
+    let repos = client.change_repo(add, &request.url, &suwayomi::verify_repo_online)?;
+    Ok(json!({"repos": repos}))
+}
+
+#[derive(Deserialize)]
+struct AccessRequest {
+    access: access::Access,
+}
+
+/// Chooses who may reach the server. Anything but `local` generates the Basic Auth credentials (once) and
+/// takes effect at the next start; nothing is exposed until then.
+fn set_access(request: AccessRequest) -> super::ApiResult {
+    let dir = super::data_dir()?;
+    let conf = server_conf()?;
+    let mut settings = access::load(&dir);
+    settings.access = request.access;
+    settings.bind_ip = match request.access {
+        access::Access::Local => None,
+        mode => Some(access::resolve_bind(mode)?),
+    };
+    let mut text = std::fs::read_to_string(&conf).unwrap_or_default();
+    if request.access != access::Access::Local {
+        if access::credentials(conf.parent().ok_or("Chemin invalide.")?)
+            .is_none_or(|c| c.password.is_empty())
+        {
+            let password = access::random_password()?;
+            text = access::conf_with(
+                &text,
+                &[
+                    ("authMode", "BASIC_AUTH"),
+                    ("authUsername", access::USERNAME),
+                    ("authPassword", &password),
+                ],
+            );
+        }
+        access::write_private(&conf, &text)?;
+    }
+    access::save(&dir, &settings)?;
+    let running = suwayomi::started_by_libris(&dir);
+    Ok(json!({
+        "access": settings.access,
+        "restart_needed": running,
+        "message": if running {
+            "Accès modifié : arrête puis redémarre Suwayomi pour l’appliquer."
+        } else {
+            "Accès modifié : il s’appliquera au prochain démarrage de Suwayomi."
+        },
+    }))
+}
+
+fn regenerate_credentials() -> super::ApiResult {
+    let dir = super::data_dir()?;
+    let conf = server_conf()?;
+    let text = std::fs::read_to_string(&conf).unwrap_or_default();
+    let password = access::random_password()?;
+    let text = access::conf_with(
+        &text,
+        &[
+            ("authMode", "BASIC_AUTH"),
+            ("authUsername", access::USERNAME),
+            ("authPassword", &password),
+        ],
+    );
+    access::write_private(&conf, &text)?;
+    Ok(json!({"restart_needed": suwayomi::started_by_libris(&dir)}))
+}
+
+/// What to type into the Suwayomi plugin of KOReader. Includes the password: only served to this same-origin page.
+fn koreader() -> super::ApiResult {
+    let settings = access::load(&super::data_dir()?);
+    let creds = access::server_data_dir().and_then(|d| access::credentials(&d));
+    Ok(json!({"config": access::koreader_config(&settings, creds.as_ref())?}))
 }
 
 fn select_downloads() -> super::ApiResult {

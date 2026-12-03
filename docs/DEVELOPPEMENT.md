@@ -40,6 +40,7 @@ Libris ne lit pas de fichier `.env` : ce sont de simples variables du processus.
 | `LIBRIS_LNREADER_DIR` | Dossier du moteur LNReader (par défaut `tools/lnreader`). |
 | `LIBRIS_NODE` | Chemin de l’exécutable Node.js utilisé pour les light novels. |
 | `LIBRIS_UI_DIR` | Dossier de l’interface (`ui/`) ; sinon à côté de l’exécutable, dans le bundle macOS, puis dans les sources en debug. |
+| `LIBRIS_SUWAYOMI_DATA` | Dossier de données de Suwayomi (`server.conf`, journaux) à la place de `Tachidesk` dans le dossier par défaut du système. |
 | `LIBRIS_NO_BROWSER` | `1` : n’ouvre pas le navigateur au démarrage (comme `--no-browser`). |
 | `GV_MANGAS` | Dossier de l’ancien Gestionnaire Vivlio dont `.cache/tachimanga.json` est importé une fois (par défaut `~/Mangas`). |
 | `LIBRIS_ROOTS` | Utilisée par des tests de rapatriement (`src/device/retrieve.rs`). |

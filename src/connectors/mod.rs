@@ -2,7 +2,7 @@
 //! A connector names a JSON search API and where to find title/author/link fields in its answer.
 pub mod anna;
 pub mod download;
-mod http;
+pub mod http;
 mod opds;
 mod template;
 

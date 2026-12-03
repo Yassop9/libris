@@ -44,10 +44,16 @@ Journal des opérations (envois, imports, restaurations…), enregistré dans `j
 
 ## Rechercher et Sources
 
+**Télécharger un livre** : dans les résultats, le bouton « Télécharger » récupère le fichier proposé par la source (HTTPS vers un site public uniquement, 200 Mo au plus), vérifie que c’est vraiment un EPUB, un PDF ou un CBZ complet, puis l’importe dans le dossier de bibliothèque choisi (rangement, métadonnées). Si le même fichier est déjà dans la bibliothèque, le bouton affiche « Déjà dans la bibliothèque » et rien n’est dupliqué. En cas d’échec, le message dit pourquoi et le bouton propose de réessayer.
+
+**Anna’s Archive** : en plus du collage de page, un favori « Vers Libris » (à glisser dans la barre de favoris) renvoie les fiches de la page de résultats à Libris, sans cookie ni téléchargement.
+
 - **Rechercher** interroge Open Library et Project Gutenberg depuis ton navigateur.
 - **Sources** liste les sources et tes **connecteurs personnels** : un JSON décrit une API de recherche (ou un flux OPDS). Seules les URL `https://` vers des sites publics sont acceptées (ni IP, ni réseau local, ni `localhost`). Des exemples sont fournis.
 - **Anna’s Archive** est une source de référence : Libris ne la contacte jamais. Tu ouvres la recherche toi-même, enregistres la page de résultats, puis tu l’importes dans Libris pour en lire les fiches (métadonnées seulement, rien n’est téléchargé).
 - **Light novels** : téléchargement en EPUB via des plugins LNReader. Nécessite macOS (bac à sable `sandbox-exec`) et Node.js ; voir [DEPANNAGE.md](DEPANNAGE.md).
+
+**Light novels en ligne** : la recherche interroge toutes les sources actives en parallèle (« Toutes les sources actives »), classées par pertinence ; une source en panne n’empêche pas les autres. « État des sources » permet de désactiver une source (le choix est gardé) et de lancer une requête de test (90 s au plus) sur une source ou sur toutes : Disponible, Protégée par une vérification anti-robot (jamais contournée, puis ignorée dans les recherches), Plugin à mettre à jour, Temporairement indisponible. Les chapitres déjà exportés sont marqués, et un EPUB contient 500 chapitres au plus. Sous Windows, les plugins tournent dans un AppContainer (Internet seulement, aucun fichier personnel) avec un objet Job (un seul processus, mémoire plafonnée), comme sur macOS avec `sandbox-exec`.
 
 ## Statistiques
 
@@ -55,7 +61,13 @@ Calculées depuis la base de statistiques de KOReader (copie en lecture seule) e
 
 ## Suwayomi
 
-Indique l’état de ton serveur Suwayomi local, le dossier de téléchargements, les chapitres téléchargés, et permet de les importer dans la bibliothèque. Prévu pour macOS.
+Indique l’état de ton serveur Suwayomi (version, mangas suivis, extensions installées), permet de le **démarrer** et de l’**arrêter** (seulement s’il a été lancé par Libris), de choisir le dossier de téléchargements, et d’importer les chapitres téléchargés dans la bibliothèque.
+
+- **Dépôts d’extensions** : colle l’adresse d’un dépôt (`https://…/index.min.json`). Libris vérifie que c’est bien un dépôt Tachiyomi/Mihon (et t’explique si c’est un catalogue LNReader ou Aidoku) avant de l’ajouter. « Retirer » enlève le dépôt sans désinstaller les extensions. Il faut que Suwayomi tourne.
+- **Accès à Suwayomi** : par défaut, **cet ordinateur seulement** (127.0.0.1). Pour que le plugin KOReader de la liseuse puisse joindre le serveur, choisis **Réseau local** ou **Tailnet** (Tailscale). Libris génère alors un mot de passe (Basic Auth, obligatoire hors de cet ordinateur), le range dans le `server.conf` de Suwayomi avec des droits réservés à ton compte, et ne fait écouter le serveur que sur l’adresse choisie (jamais sur toutes les interfaces). Le changement s’applique au prochain démarrage. N’ouvre l’accès que sur un réseau de confiance, et ne redirige jamais ce port depuis Internet.
+- **Plugin KOReader** : « Afficher la configuration » donne l’adresse, l’identifiant et le mot de passe à saisir dans le plugin Suwayomi de KOReader (mot de passe masqué par défaut, bouton Copier).
+
+Les téléchargements et l’import fonctionnent sous macOS et Windows ; le démarrage suppose Suwayomi-Server installé dans `~/Applications` (macOS) ou `%LOCALAPPDATA%\Programs` (Windows).
 
 ## Paramètres
 

@@ -6,13 +6,45 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const STATUS_QUERY: &str =
-    "{ aboutServer { version } mangas(condition:{inLibrary:true}){ totalCount } }";
+pub const STATUS_QUERY: &str = "{ aboutServer { version } mangas(condition:{inLibrary:true}){ totalCount } extensions(condition:{isInstalled:true}){ totalCount nodes { name lang } } settings { extensionRepos } }";
+pub const REPOS_QUERY: &str = "{ settings { extensionRepos } }";
+pub const SET_REPOS_MUTATION: &str = "mutation($r:[String!]!){ setSettings(input:{settings:{extensionRepos:$r}}){ settings { extensionRepos } } }";
+pub const FETCH_EXTENSIONS_MUTATION: &str =
+    "mutation { fetchExtensions(input:{}) { clientMutationId } }";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Extension {
+    pub name: String,
+    pub lang: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ServerStatus {
     pub version: String,
     pub library_size: u64,
+    pub extensions: Vec<Extension>,
+    pub repos: Vec<String>,
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| s.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The `extensionRepos` setting out of a `{ settings { extensionRepos } }` answer.
+pub fn parse_repos(body: &str) -> Result<Vec<String>, String> {
+    let d = data(body)?;
+    let settings = if d["setSettings"].is_null() {
+        &d["settings"]
+    } else {
+        &d["setSettings"]["settings"]
+    };
+    Ok(strings(&settings["extensionRepos"]))
 }
 
 #[cfg(test)]
@@ -63,6 +95,10 @@ fn nodes<'a>(data: &'a Value, key: &str) -> Vec<&'a Value> {
         .unwrap_or_default()
 }
 
+fn nodes_of(v: &Value) -> impl Iterator<Item = &Value> {
+    v["nodes"].as_array().into_iter().flatten()
+}
+
 fn text(v: &Value, key: &str) -> String {
     v[key].as_str().unwrap_or_default().to_string()
 }
@@ -72,6 +108,13 @@ pub fn parse_status(body: &str) -> Result<ServerStatus, String> {
     Ok(ServerStatus {
         version: text(&d["aboutServer"], "version"),
         library_size: d["mangas"]["totalCount"].as_u64().unwrap_or(0),
+        extensions: nodes_of(&d["extensions"])
+            .map(|e| Extension {
+                name: text(e, "name"),
+                lang: text(e, "lang"),
+            })
+            .collect(),
+        repos: strings(&d["settings"]["extensionRepos"]),
     })
 }
 

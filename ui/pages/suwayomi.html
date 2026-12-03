@@ -19,11 +19,47 @@
     <div class="service-meta">
       <span>Adresse locale <strong id="suwayomi-url">127.0.0.1:4567</strong></span>
       <button class="button button-primary" type="button" data-suwayomi-start hidden>Démarrer</button>
+      <button class="button" type="button" data-suwayomi-stop hidden>Arrêter</button>
       <button class="button button-subtle" type="button" data-suwayomi-check>
         <span data-icon="arrow-path" aria-hidden="true"></span> Vérifier
       </button>
     </div>
   </div>
+</section>
+<section class="content-section">
+  <div class="section-heading">
+    <div><h2>Dépôts d’extensions</h2><p id="suwayomi-ext-note">Démarre Suwayomi pour gérer ses dépôts.</p></div>
+  </div>
+  <div class="card-surface" id="suwayomi-repos"></div>
+  <form class="ln-form card-surface" data-suwayomi-repo-form>
+    <label class="visually-hidden" for="suwayomi-repo-url">Adresse du dépôt</label>
+    <input id="suwayomi-repo-url" name="url" type="url" placeholder="https://…/index.min.json" autocomplete="off" required />
+    <button class="button" type="submit">Ajouter</button>
+  </form>
+  <p class="connector-hint">Ajouter un dépôt revient à faire confiance à son auteur : une extension est du code exécuté par Suwayomi. Seuls les dépôts d’extensions Tachiyomi/Mihon (.apk) sont acceptés.</p>
+</section>
+<section class="content-section">
+  <div class="section-heading">
+    <div><h2>Accès à Suwayomi</h2><p>Qui peut joindre le serveur lancé par Libris. Par défaut : cet ordinateur seulement.</p></div>
+  </div>
+  <div class="card-surface" id="suwayomi-access">
+    <label><input type="radio" name="suwayomi-access" value="local" /> <strong>Cet ordinateur seulement</strong> <small>(recommandé)</small></label><br />
+    <label><input type="radio" name="suwayomi-access" value="lan" /> <strong>Réseau local</strong> <small>(Wi-Fi ou réseau de la maison)</small></label><br />
+    <label><input type="radio" name="suwayomi-access" value="tailnet" /> <strong>Tailnet</strong> <small>(Tailscale)</small></label>
+    <p class="search-warning" id="suwayomi-access-warning" hidden>Les autres appareils de ce réseau pourront contacter le serveur : une authentification Basic Auth (identifiant et mot de passe générés par Libris) est obligatoire, mais n’active ceci que sur un réseau de confiance. Ne redirige jamais ce port depuis Internet.</p>
+    <p id="suwayomi-auth-note" class="ln-meta"></p>
+    <div class="suwayomi-import-bar">
+      <button class="button button-primary" type="button" data-suwayomi-access-apply disabled>Appliquer</button>
+      <button class="button button-subtle" type="button" data-suwayomi-credentials>Régénérer les identifiants</button>
+    </div>
+  </div>
+</section>
+<section class="content-section">
+  <div class="section-heading">
+    <div><h2>Plugin KOReader de la liseuse</h2><p>Valeurs à saisir dans le plugin « Suwayomi » de KOReader.</p></div>
+    <button class="button" type="button" data-suwayomi-koreader>Afficher la configuration</button>
+  </div>
+  <div class="card-surface" id="suwayomi-koreader" hidden></div>
 </section>
 <section class="content-section">
   <div class="section-heading">

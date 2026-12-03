@@ -16,6 +16,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - Light novels via plugins LNReader (bac à sable macOS) et Yarashii, en EPUB.
 - Intégration Suwayomi (statut, chapitres, import).
 - Variable `LIBRIS_DATA_DIR` pour un dossier de données isolé.
+- Suwayomi : arrêt du serveur lancé par Libris, dépôts d’extensions (ajout vérifié, retrait), extensions installées, accès choisi (local par défaut, réseau local ou Tailnet) avec Basic Auth obligatoire hors de l’ordinateur, configuration à saisir dans le plugin KOReader.
+- Connecteurs : téléchargement réel d’un livre (HTTPS public, 200 Mo, signature EPUB/PDF/CBZ vérifiée) importé dans la bibliothèque avec signalement des doublons ; favori Anna’s Archive.
+- Light novels : sources activables et vérifiables, recherche parallèle sur toutes les sources actives, chapitres déjà exportés, limite de 500 chapitres, isolation Windows (AppContainer et objet Job).
+- Variable `LIBRIS_SUWAYOMI_DATA` (dossier de données de Suwayomi).
 - Documentation, guide, modèles d’issues et de pull requests, licences tierces.
 
 ### Modifié
