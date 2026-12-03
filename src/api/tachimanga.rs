@@ -18,6 +18,9 @@ pub(super) fn route(
         (Method::Post, "/api/tachimanga/import") => import_backup(request),
         (Method::Post, "/api/tachimanga/link") => link(request, true),
         (Method::Delete, "/api/tachimanga/link") => link(request, false),
+        (Method::Get, "/api/tachimanga/settings") => {
+            locked_store().and_then(|(_guard, store)| settings_json(&store))
+        }
         (Method::Post, "/api/tachimanga/settings") => change_settings(request),
         (Method::Post, "/api/tachimanga/folder/select") => select_folder(request),
         (Method::Delete, "/api/tachimanga/folder") => clear_folder(),

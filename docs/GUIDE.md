@@ -69,6 +69,12 @@ Journal des opérations (envois, imports, restaurations…), enregistré dans `j
 
 Calculées depuis la base de statistiques de KOReader (copie en lecture seule) et depuis une sauvegarde Tachimanga importée : temps de lecture, séances, records, séries de jours, répartition par heure et jour de semaine, par source.
 
+- **Période** : le graphique d’activité se règle sur 30 jours, 90 jours ou 1 an (par semaine au-delà de 30 jours), avec navigation de période en période et comparaison à la période précédente ; Temps ou Pages pour la liseuse. Trois repères en haut : aujourd’hui, cette semaine, moyenne par jour.
+- **Répartition par œuvre** : le temps par œuvre, liseuse et Tachimanga réunis quand ils sont associés à la même fiche. « Temps daté » (jour par jour) ou « Temps historique » (liseuse + cumul de Tachimanga, qui contient déjà le temps daté : les deux ne s’additionnent jamais).
+- **Frise des œuvres** (vues Tachimanga et Vue globale) : pour chaque œuvre, la période pendant laquelle elle a été lue, un trait par jour de lecture, sur une échelle de temps commune ; tri par plus récentes ou par ordre chronologique. Chaque ligne est aussi décrite en texte (dates, nombre de jours).
+- **Couvertures Tachimanga** : pour une œuvre non associée à un livre, Libris télécharge la couverture indiquée par la sauvegarde (HTTPS vers un site public uniquement, 5 Mo, vérifiée comme image) et la garde en cache ; si le site refuse, celle de la même œuvre chez une autre source est utilisée.
+- **Réglages Tachimanga** (Paramètres > Tachimanga, et en bas de la vue Tachimanga) : interrupteur pour ajouter ou non Tachimanga aux statistiques (désactivé, rien n’est effacé) et dossier de sauvegardes .tmb surveillé (par exemple le dossier iCloud de Tachimanga). Les nouvelles sauvegardes y sont importées, de la plus ancienne à la plus récente, en lecture seule ; réimporter ne double rien. Un avertissement apparaît après 3 jours sans nouvelle sauvegarde.
+
 ## Suwayomi
 
 Indique l’état de ton serveur Suwayomi (version, mangas suivis, extensions installées), permet de le **démarrer** et de l’**arrêter** (seulement s’il a été lancé par Libris), de choisir le dossier de téléchargements, et d’importer les chapitres téléchargés dans la bibliothèque.
@@ -81,8 +87,17 @@ Les téléchargements et l’import fonctionnent sous macOS et Windows ; le dém
 
 ## Paramètres
 
-Dossiers de livres (avec « Ouvrir » vers les dossiers de données, sauvegardes, connecteurs, liseuse et Suwayomi), liseuse, sauvegardes (créées automatiquement chaque jour, manuelles possibles, vérification et restauration), apparence (thème clair/sombre), à propos.
+Dossiers de livres (avec « Ouvrir » vers les dossiers de données, sauvegardes, connecteurs, liseuse et Suwayomi), liseuse, Tachimanga (activation, dossier surveillé), sauvegardes (créées automatiquement chaque jour, manuelles possibles, vérification et restauration), apparence (thème clair/sombre), à propos.
 
 ## Centre d’aide
 
 FAQ intégrée à l’application.
+
+### Sauvegardes
+
+Une sauvegarde contient tout ce que Libris ne sait pas reconstruire : configuration, journal, notes, étagères, corrections de la bibliothèque, couvertures choisies, historiques Tachimanga et KOReader, choix des light novels, accès Suwayomi et connecteurs. Les caches (catalogue, couvertures téléchargées) et les extensions installées sont reconstruits seuls.
+
+- Chaque fichier est vérifié par empreinte SHA-256 ; une sauvegarde abîmée est refusée.
+- Les sauvegardes automatiques sont limitées à 30 ; les sauvegardes manuelles et « avant restauration » ne sont jamais effacées.
+- **Restaurer** remplace les données par celles de la sauvegarde, après une sauvegarde automatique de l’état actuel (pour revenir en arrière) ; **Restaurer les manquants** ne remet que les fichiers absents. Rien n’est supprimé.
+- **Copier vers un disque** : copie une sauvegarde des réglages dans un dossier choisi, et en option les fichiers de tes livres. La copie des livres est vérifiée (relecture), incrémentale (ce qui est déjà à jour est ignoré) et ne supprime rien : un fichier modifié est remplacé en gardant l’ancienne version dans `.remplaces`. Choisis un dossier hors de ta bibliothèque. La progression de lecture KOReader reste sur la liseuse.

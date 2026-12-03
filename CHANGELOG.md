@@ -6,6 +6,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Ajouté
 
+- Statistiques : période réglable (30 jours, 90 jours, 1 an) avec comparaison, repères du jour, de la semaine et moyenne, répartition par œuvre (temps daté ou historique, liseuse et Tachimanga réunis), frise chronologique des œuvres lues.
+- Tachimanga : interrupteur d’activation, dossier de sauvegardes .tmb surveillé (import idempotent), couvertures des œuvres non associées téléchargées par le client HTTPS protégé et mises en cache.
+- Sauvegardes : toutes les données de Libris (étagères, corrections, couvertures choisies, historiques KOReader et Tachimanga, light novels, connecteurs), « avant restauration » jamais purgées, restauration des seuls fichiers manquants, copie vers un disque avec copie vérifiée et incrémentale de la bibliothèque en option.
 - Gestion des fichiers : mise à la corbeille avec aperçu et confirmation, déplacement et renommage confinés aux dossiers de la bibliothèque (métadonnées conservées), vérification d’intégrité des EPUB/CBZ/ZIP à la demande, ouverture dans le Finder / l’Explorateur ou l’application par défaut, ouverture des dossiers connus, libération de l’ancien dossier après migration.
 - Serveur local Rust (`127.0.0.1:8766`) et interface web modulaire (Tailwind, Heroicons, thème clair/sombre).
 - Bibliothèque : scan de dossiers, métadonnées (EPUB, CBZ, PDF), couvertures, séries et tomes, pages série et tome, étagères, doublons, masquage et fusion, import de fichiers, migration de la bibliothèque, suivi des dossiers liés.

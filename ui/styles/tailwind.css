@@ -629,6 +629,27 @@ summary.journal-head { cursor: pointer; }
 .tm-works select { margin-top: 6px; max-width: 100%; min-height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; }
 .tm-works small .filter-chip { margin-left: 4px; border-color: var(--border); }
 
+/* Tachimanga settings, per-work breakdown, timeline */
+.tm-settings { display: grid; gap: 12px; }
+.tm-switch { display: flex; align-items: center; gap: 12px; }
+.tm-switch span { display: grid; gap: 2px; }
+.tm-switch small, .tm-note { color: var(--muted); font-size: 12px; }
+.tm-note { margin: 0; }
+.tm-warning { margin: 0; padding: 8px 10px; border: 1px solid var(--amber, var(--border)); border-radius: 9px; font-size: 13px; }
+.tm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.works-list, .timeline { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.works-row { display: grid; grid-template-columns: 36px minmax(0, 1.4fr) minmax(80px, 1fr) auto; align-items: center; gap: 12px; }
+.works-name { display: grid; gap: 2px; min-width: 0; }
+.works-name small { color: var(--muted); font-size: 12px; }
+.timeline-row { display: grid; grid-template-columns: 36px minmax(90px, 200px) minmax(120px, 1fr) minmax(110px, auto); align-items: center; gap: 10px; }
+.timeline-row svg { display: block; width: 100%; height: 16px; }
+.timeline-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-dates, .timeline-axis small { color: var(--muted); font-size: 11px; text-align: right; }
+.timeline-span { stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.timeline-dot { fill: var(--accent); }
+.bar-chart:has(> span:nth-child(40)) { gap: 2px; }
+@media (max-width: 700px) { .works-row { grid-template-columns: 36px minmax(0, 1fr); } .works-row .book-progress, .works-row .file-size { grid-column: 2; } .timeline-row { grid-template-columns: 36px minmax(0, 1fr); } .timeline-row svg, .timeline-dates { grid-column: 2; text-align: left; } }
+
 /* === Plugins & Suwayomi === */
 .plugin-row { flex-wrap: wrap; }
 .plugin-actions { display: flex; flex-wrap: wrap; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
