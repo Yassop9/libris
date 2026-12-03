@@ -2,7 +2,7 @@
 //! Files on disk are never touched; every override can be undone.
 use crate::store;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// A copy, identified like the catalog does: source plus path relative to it.
@@ -13,10 +13,29 @@ pub struct Locator {
 }
 
 /// Two copies standing for the same work: the catalog items holding them are merged.
+/// `a` is the principal copy: the merged item shows its title. Merges created together by one
+/// fusion share the same `id`, so the whole fusion can be undone at once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Merge {
     pub a: Locator,
     pub b: Locator,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+/// What to do with catalog entries that hold identical files.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DuplicateMode {
+    /// Keep every entry, flag the duplicates.
+    #[serde(rename = "tous")]
+    All,
+    /// Fold each group into its principal entry and only mention how many were folded.
+    #[serde(rename = "masquer")]
+    Hide,
+    /// Fold each group into its principal entry and list the entries it gathers.
+    #[default]
+    #[serde(rename = "regroupes")]
+    Group,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +43,19 @@ pub struct Merge {
 pub struct Overrides {
     pub hidden: Vec<Locator>,
     pub merges: Vec<Merge>,
+    pub duplicate_mode: DuplicateMode,
+    /// Duplicate group id -> item id kept in front.
+    pub principals: BTreeMap<String, String>,
+}
+
+impl Overrides {
+    /// Principal copies of the merges, as `(source id, relative path)`.
+    pub fn lead_locators(&self) -> HashSet<(&str, &Path)> {
+        self.merges
+            .iter()
+            .map(|m| (m.a.source_id.as_str(), m.a.relative_path.as_path()))
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -44,6 +76,22 @@ pub enum Action {
     Unmerge {
         a: Locator,
         b: Locator,
+    },
+    /// Merges `others` into the item holding `lead`, as one undoable fusion.
+    Fuse {
+        id: String,
+        lead: Locator,
+        others: Vec<Locator>,
+    },
+    Unfuse {
+        id: String,
+    },
+    SetMode {
+        mode: DuplicateMode,
+    },
+    SetPrincipal {
+        group: String,
+        principal: String,
     },
 }
 
@@ -89,10 +137,26 @@ pub fn update(path: &Path, action: Action) -> Result<(), String> {
             .retain(|l| l.source_id != source_id || l.relative_path != relative_path),
         Action::Merge { a, b } => {
             if a != b && !ov.merges.iter().any(|m| same_pair(m, &a, &b)) {
-                ov.merges.push(Merge { a, b });
+                ov.merges.push(Merge { a, b, id: None });
             }
         }
         Action::Unmerge { a, b } => ov.merges.retain(|m| !same_pair(m, &a, &b)),
+        Action::Fuse { id, lead, others } => {
+            for other in others {
+                if lead != other && !ov.merges.iter().any(|m| same_pair(m, &lead, &other)) {
+                    ov.merges.push(Merge {
+                        a: lead.clone(),
+                        b: other,
+                        id: Some(id.clone()),
+                    });
+                }
+            }
+        }
+        Action::Unfuse { id } => ov.merges.retain(|m| m.id.as_deref() != Some(id.as_str())),
+        Action::SetMode { mode } => ov.duplicate_mode = mode,
+        Action::SetPrincipal { group, principal } => {
+            ov.principals.insert(group, principal);
+        }
     })
 }
 
@@ -267,9 +331,63 @@ mod tests {
             merges: vec![Merge {
                 a: loc("s", "a.cbz"),
                 b: loc("s", "gone.cbz"),
+                id: None,
             }],
+            ..Default::default()
         };
         assert_eq!(run(&ov).len(), 3);
         assert_eq!(run(&ov)[0].1, "k1");
+    }
+
+    #[test]
+    fn fusion_mode_and_principals_persist_and_undo() {
+        let dir = store::test_dir("overrides-fusion");
+        let file = dir.join("library-overrides.json");
+        let fuse = Action::Fuse {
+            id: "f1".into(),
+            lead: loc("s", "b.cbz"),
+            others: vec![loc("s", "a.cbz"), loc("s", "c.cbz"), loc("s", "b.cbz")],
+        };
+        update(&file, fuse.clone()).unwrap();
+        update(&file, fuse).unwrap();
+        update(
+            &file,
+            Action::SetMode {
+                mode: DuplicateMode::All,
+            },
+        )
+        .unwrap();
+        update(
+            &file,
+            Action::SetPrincipal {
+                group: "g".into(),
+                principal: "work-1".into(),
+            },
+        )
+        .unwrap();
+        let ov: Overrides = store::read_json(&file).unwrap();
+        assert_eq!(ov.merges.len(), 2);
+        assert_eq!(ov.duplicate_mode, DuplicateMode::All);
+        assert_eq!(ov.principals["g"], "work-1");
+        // Everything ends up under the principal's key, and `a` of each merge leads.
+        assert!(run(&ov).iter().all(|(_, key)| key == "k2"));
+        assert_eq!(ov.lead_locators().len(), 1);
+        assert!(std::fs::read_to_string(&file).unwrap().contains("\"tous\""));
+
+        update(&file, Action::Unfuse { id: "f1".into() }).unwrap();
+        let ov: Overrides = store::read_json(&file).unwrap();
+        assert!(ov.merges.is_empty());
+        assert_eq!(ov.duplicate_mode, DuplicateMode::All);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn old_override_files_load_with_defaults() {
+        let ov: Overrides = serde_json::from_str(
+            r#"{"hidden":[],"merges":[{"a":{"source_id":"s","relative_path":"a"},"b":{"source_id":"s","relative_path":"b"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(ov.duplicate_mode, DuplicateMode::Group);
+        assert_eq!(ov.merges[0].id, None);
     }
 }

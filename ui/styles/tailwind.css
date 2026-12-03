@@ -801,3 +801,28 @@ summary.section-heading > div { flex: 1; min-width: 0; }
 .retrieve-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .retrieve-bar .button-primary { margin-left: auto; }
 .retrieve-row select { min-height: 28px; margin-left: auto; padding: 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; }
+
+.duplicates-modes { display: grid; gap: 6px; margin: 0 0 8px; padding: 0; border: 0; }
+.duplicates-modes label { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.duplicates-modes small { color: var(--muted); }
+.duplicates-group li label { display: flex; align-items: center; gap: 8px; }
+.shelf-rank { width: 24px; color: var(--muted); text-align: right; }
+.shelf-order-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shelf-order .button { min-height: 30px; padding: 0 10px; }
+.news-dialog { width: min(680px, calc(100vw - 32px)); max-height: 85vh; overflow: auto; }
+.news-dialog h3 { margin: 16px 0 6px; font-size: 14px; }
+.news-reason { flex-basis: 100%; color: var(--muted); }
+.dashboard-news { margin-top: 28px; }
+.dashboard-news .callout { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.dashboard-news .callout > span { display: grid; flex: 1; min-width: 220px; gap: 2px; }
+.dashboard-news .callout small { color: var(--muted); }
+.storage-list { display: grid; gap: 2px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.storage-list:empty { display: none; }
+.storage-row { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(60px, 1fr) auto; align-items: center; gap: 12px; padding: 9px 13px; font-size: 13px; color: inherit; text-decoration: none; }
+.storage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.storage-bar { height: 6px; overflow: hidden; border-radius: 99px; background: var(--border); }
+.storage-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent, #6d5bd0); }
+.storage-size { color: var(--muted); white-space: nowrap; }
+.storage-subtitle { margin: 18px 0 8px; font-size: 14px; }
+.recent-searches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.recent-searches h2 { margin: 0 8px 0 0; font-size: 14px; }

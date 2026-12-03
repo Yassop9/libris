@@ -9,6 +9,7 @@ import { initializeSuwayomi } from "./suwayomi.js";
 import { initializeHelp } from "./help.js";
 import { initializeActivity } from "./activity.js";
 import { initializeReader } from "./reader.js";
+import { mountDashboardExtras } from "./dashboard-extras.js";
 
 const initializers = {
   dashboard: initializeDashboard,
@@ -95,4 +96,5 @@ async function initializeDashboard() {
       : empty("Pas encore d’historique", "Lis un livre sur la Vivlio puis branche-la.");
   }
   renderIcons(document.querySelector("#page-content"));
+  mountDashboardExtras(document.querySelector("#page-content"));
 }

@@ -1,4 +1,5 @@
 mod cache;
+mod dedupe;
 mod entries;
 mod grouping;
 mod progress;
@@ -66,6 +67,28 @@ pub struct CatalogItem {
     pub progress: Option<ReadingProgress>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_url: Option<String>,
+    /// Set when other catalog entries hold byte-identical files (see `DuplicateInfo`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duplicates: Option<DuplicateInfo>,
+}
+
+/// One catalog entry of a group of entries sharing identical files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DuplicateCard {
+    pub id: String,
+    pub title: String,
+    pub file_count: usize,
+    pub places: Vec<String>,
+}
+
+/// Entries sharing identical files. In "all" mode they stay separate items (`hidden` is 0);
+/// otherwise they were folded into `principal` and `hidden` counts the folded entries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DuplicateInfo {
+    pub group: String,
+    pub principal: String,
+    pub hidden: usize,
+    pub cards: Vec<DuplicateCard>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -81,10 +104,21 @@ pub struct BookCopy {
     pub volume_number: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<ReadingProgress>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub isbn: Option<String>,
 }
 
 /// Builds the public catalog from configured folders and an optional Vivlio mount.
 pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
+    build_with(config, vivlio, &super::overrides::load())
+}
+
+/// Same as `build` with explicit logical overrides (tests, previews).
+pub fn build_with(
+    config: &AppConfig,
+    vivlio: Option<&Path>,
+    overrides: &super::overrides::Overrides,
+) -> LibraryCatalog {
     let mut books = Vec::new();
     let mut sources = Vec::new();
     #[cfg(test)]
@@ -214,13 +248,23 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
         .enumerate()
         .filter_map(|(index, book)| (!unreadable.contains(&index)).then_some(book))
         .collect();
-    let books = super::overrides::apply(
-        &super::overrides::load(),
+    let mut books = super::overrides::apply(
+        overrides,
         books,
         |book| (&book.copy.source_id, &book.copy.relative_path),
         |book| &mut book.group_key,
     );
+    // A fusion shows the title of the copy the user chose as principal.
+    let leads = overrides.lead_locators();
+    for book in &mut books {
+        book.lead = leads.contains(&(
+            book.copy.source_id.as_str(),
+            book.copy.relative_path.as_path(),
+        ));
+    }
+    let groups = dedupe::resolve(&mut books, overrides.duplicate_mode, &overrides.principals);
     let mut items = group_books(books);
+    dedupe::attach(&mut items, groups);
     for item in &mut items {
         item.cover_url = item.copies.iter().find_map(|copy| {
             let extension = copy

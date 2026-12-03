@@ -1,3 +1,4 @@
+mod duplicates;
 mod grouping;
 mod progress;
 

@@ -6,6 +6,7 @@ mod files;
 mod library;
 mod lightnovels;
 mod migration;
+mod news;
 mod plugins;
 mod reader;
 mod retrieve;
@@ -97,6 +98,7 @@ pub fn handle(mut request: Request) {
         .or_else(|| plugins::route(&method, &path, &mut request))
         .or_else(|| suwayomi::route(&method, &path, &mut request))
         .or_else(|| duplicates::route(&method, &path, &mut request))
+        .or_else(|| news::route(&method, &path, &mut request))
         .or_else(|| lightnovels::route(&method, &path, &mut request))
         .or_else(|| reader::route(&method, &path, &mut request))
         .or_else(|| files::route(&method, &path, &mut request))

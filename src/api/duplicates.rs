@@ -4,6 +4,7 @@ use crate::device::detect::discover as discover_vivlio;
 use crate::journal::{self, Detail, Status};
 use crate::library::catalog::source_id;
 use crate::library::{duplicates, import, overrides};
+use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
 use tiny_http::{Method, Request};
@@ -18,6 +19,7 @@ pub(super) fn route(
         (Method::Post, "/api/library/overrides") => {
             super::read_body(request).and_then(update_overrides)
         }
+        (Method::Post, "/api/library/merge") => super::read_body(request).and_then(fuse),
         (Method::Post, "/api/library/import") => import_file(request),
         _ => return None,
     })
@@ -44,7 +46,7 @@ fn report() -> super::ApiResult {
         .iter()
         .map(|l| json!({"source_id": l.source_id, "source_name": names.get(l.source_id.as_str()), "relative_path": l.relative_path}))
         .collect();
-    // Only merges whose two copies still exist are worth showing.
+    // Only merges whose copies still exist are worth showing; one row per fusion.
     let title_of = |loc: &overrides::Locator| {
         catalog.items.iter().find_map(|item| {
             item.copies
@@ -53,18 +55,89 @@ fn report() -> super::ApiResult {
                 .then(|| item.title.clone())
         })
     };
-    let merged: Vec<_> = current
-        .merges
-        .iter()
-        .filter_map(|m| Some(json!({"a": m.a, "b": m.b, "title": title_of(&m.a)?, "other_title": title_of(&m.b)?})))
-        .collect();
+    let mut merged: Vec<serde_json::Value> = Vec::new();
+    let mut fused: Vec<&str> = Vec::new();
+    for m in &current.merges {
+        match m.id.as_deref() {
+            Some(id) if fused.contains(&id) => {}
+            Some(id) => {
+                fused.push(id);
+                let titles: Vec<String> = current
+                    .merges
+                    .iter()
+                    .filter(|other| other.id.as_deref() == Some(id))
+                    .filter_map(|other| title_of(&other.b))
+                    .collect();
+                if let Some(title) = title_of(&m.a).filter(|_| !titles.is_empty()) {
+                    merged.push(
+                        json!({"fusion_id": id, "title": title, "other_title": titles.join(" + ")}),
+                    );
+                }
+            }
+            None => {
+                if let (Some(title), Some(other)) = (title_of(&m.a), title_of(&m.b)) {
+                    merged.push(json!({"a": m.a, "b": m.b, "title": title, "other_title": other}));
+                }
+            }
+        }
+    }
+    let mut groups: Vec<&crate::library::catalog::DuplicateInfo> = Vec::new();
+    for info in catalog.items.iter().filter_map(|i| i.duplicates.as_ref()) {
+        if !groups.iter().any(|g| g.group == info.group) {
+            groups.push(info);
+        }
+    }
     Ok(json!({
+        "mode": current.duplicate_mode,
+        "groups": groups,
         "identical": found.identical,
         "same_volume": found.same_volume,
-        "merge_candidates": found.merge_candidates,
+        "suggestions": duplicates::suggest(&catalog),
         "hidden": hidden,
         "merged": merged,
     }))
+}
+
+#[derive(Deserialize)]
+struct FuseRequest {
+    members: Vec<String>,
+    principal: String,
+    #[serde(default)]
+    confirm_different: bool,
+    #[serde(default)]
+    confirm_progress: bool,
+}
+
+/// Merges several catalog entries under one principal. Answers `confirm` (with the progress of
+/// every member) instead of merging when files or progress differ and the caller has not confirmed.
+fn fuse(body: String) -> super::ApiResult {
+    let request: FuseRequest =
+        serde_json::from_str(&body).map_err(|e| format!("Requête invalide : {e}"))?;
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
+    let catalog = super::library::locked_catalog(&config, vivlio.as_deref());
+    let plan = duplicates::plan_merge(&catalog, &request.members, &request.principal)?;
+    let missing: Vec<_> = plan
+        .confirm
+        .iter()
+        .filter(|c| match c {
+            duplicates::Confirm::DifferentFiles => !request.confirm_different,
+            duplicates::Confirm::DifferentProgress => !request.confirm_progress,
+        })
+        .collect();
+    if !missing.is_empty() {
+        return Ok(json!({"confirm": missing, "members": plan.members}));
+    }
+    let path = overrides::path().ok_or("Dossier de configuration introuvable.")?;
+    overrides::update(
+        &path,
+        overrides::Action::Fuse {
+            id: crate::store::new_id(),
+            lead: plan.lead,
+            others: plan.others,
+        },
+    )?;
+    Ok(json!({"merged": true, "members": plan.members}))
 }
 
 fn update_overrides(body: String) -> super::ApiResult {

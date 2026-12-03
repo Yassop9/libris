@@ -13,6 +13,7 @@ struct Body {
     shelf_id: String,
     work_id: String,
     add: bool,
+    work_ids: Vec<String>,
 }
 
 pub(super) fn route(
@@ -25,7 +26,10 @@ pub(super) fn route(
         (Method::Get, "/api/shelves")
             | (
                 Method::Post,
-                "/api/shelves" | "/api/shelves/rename" | "/api/shelves/items"
+                "/api/shelves"
+                    | "/api/shelves/rename"
+                    | "/api/shelves/items"
+                    | "/api/shelves/order"
             )
             | (Method::Delete, "/api/shelves")
     );
@@ -47,6 +51,9 @@ fn mutate(dir: &Path, method: &Method, path: &str, body: &Body) -> Result<Value,
         (Method::Post, "/api/shelves") => Ok(json!({"shelf": shelves::create(dir, &body.name)?})),
         (Method::Post, "/api/shelves/rename") => {
             Ok(json!({"shelf": shelves::rename(dir, &body.id, &body.name)?}))
+        }
+        (Method::Post, "/api/shelves/order") => {
+            Ok(json!({"shelf": shelves::reorder(dir, &body.shelf_id, &body.work_ids)?}))
         }
         (Method::Post, _) => {
             Ok(json!({"shelf": shelves::set_item(dir, &body.shelf_id, &body.work_id, body.add)?}))
