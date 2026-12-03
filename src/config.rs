@@ -29,6 +29,10 @@ impl AppConfig {
 }
 
 pub fn config_path() -> io::Result<PathBuf> {
+    // An isolated profile (tests, CI smoke runs, demos) never touches the user's real data.
+    if let Some(dir) = std::env::var_os("LIBRIS_DATA_DIR").filter(|d| !d.is_empty()) {
+        return Ok(PathBuf::from(dir).join("config.json"));
+    }
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
