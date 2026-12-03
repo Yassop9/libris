@@ -1,7 +1,7 @@
 import { apiGet, apiPost, coverMarkup, escapeHtml, loadCatalog } from "./api.js";
 import { renderIcons } from "./icons.js";
 import { initializeLightNovels } from "./lightnovels.js";
-import { connectorSources, initializeConnectors } from "./connectors.js";
+import { annaBookmarklet, annaSearchUrl, connectorSources, importAnna, initializeConnectors } from "./connectors.js";
 import { toast } from "./ui-kit.js";
 
 const sourcesKey = "libris-sources";
@@ -103,7 +103,7 @@ export function initializeSearch() {
   const form = root.querySelector("[data-book-search]");
   const results = root.querySelector("#book-results");
   const tags = root.querySelector("#active-source-tags");
-  const novelForm = root.querySelector("[data-novel-search]");
+  const novelForm = root.querySelector("[data-ln-form]");
   const novelResults = root.querySelector("#novel-results");
   if (!form || !results) return;
   initializeLightNovels(root);
@@ -125,9 +125,11 @@ export function initializeSearch() {
   };
   renderTags();
   // Enabled connectors join the built-in catalogs once their list has loaded.
-  connectorSources().then((extra) => {
+  const anna = root.querySelector("[data-anna-guide]");
+  const connectorsReady = connectorSources().then((extra) => {
     active.push(...extra.map((source) => [source.id, source]));
     renderTags();
+    anna.hidden = !active.some(([id]) => id === "connector:anna");
   });
 
   const recentBox = root.querySelector("[data-recent-searches]");
@@ -233,31 +235,85 @@ export function initializeSearch() {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const query = form.elements.query.value.trim();
-    if (query) launch(query);
+    if (!query) return;
+    // Anna's Archive blocks robots: the user's own browser opens the same search, the results come back by paste.
+    if (!anna.hidden) {
+      window.open(annaSearchUrl(query), "_blank", "noopener");
+      anna.querySelector("[data-anna-open]").href = annaSearchUrl(query);
+      anna.open = true;
+    }
+    launch(query);
   });
+
+  const annaStatus = anna.querySelector("[data-anna-status]");
+  const receiveAnna = async (html, query) => {
+    annaStatus.textContent = "Lecture de la page…";
+    try {
+      const found = await importAnna(html, query);
+      annaStatus.textContent = `${found.length} fiche${found.length > 1 ? "s" : ""} importée${found.length > 1 ? "s" : ""} depuis ton navigateur.`;
+      form.elements.query.value = query;
+      if (query) {
+        anna.querySelector("[data-anna-open]").href = annaSearchUrl(query);
+        runSearch(query);
+      }
+    } catch (error) {
+      annaStatus.textContent = "";
+      toast(error.message, "error");
+    }
+  };
+  anna.querySelector("[data-anna-bookmarklet]").href = annaBookmarklet();
+  anna.querySelector("[data-anna-bookmarklet]").addEventListener("click", (event) => {
+    event.preventDefault();
+    toast("Glisse ce lien dans ta barre de favoris, puis clique-le sur la page de résultats Anna.");
+  });
+  // Copying a results page puts its HTML on the clipboard, record links included; its plain text has none.
+  anna.querySelector("[data-anna-paste]").addEventListener("paste", (event) => {
+    event.preventDefault();
+    const html = event.clipboardData?.getData("text/html");
+    if (!html) return toast("Le presse-papiers ne contient pas la page avec ses liens : sur Anna, fais ⌘A puis ⌘C.", "error");
+    receiveAnna(html, form.elements.query.value.trim());
+  });
+  anna.querySelector("[data-anna-file]").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) receiveAnna(await file.text(), form.elements.query.value.trim());
+  });
+  // The bookmarklet opens `#search/anna-import=<json>` with the cards of the page; nothing leaves the machine.
+  const marker = "#search/anna-import=";
+  if (location.hash.startsWith(marker)) {
+    const raw = location.hash.slice(marker.length);
+    history.replaceState(history.state, "", "#search");
+    connectorsReady.then(() => {
+      let page;
+      try {
+        page = JSON.parse(decodeURIComponent(raw));
+      } catch {
+        return toast("Import Anna : la page envoyée par le favori est illisible.", "error");
+      }
+      anna.hidden = false;
+      anna.open = true;
+      let query = "";
+      try { query = new URL(page.url).searchParams.get("q") || ""; } catch {}
+      receiveAnna(page.html, query);
+    });
+  }
   root.querySelectorAll("[data-search-example]").forEach((button) => button.addEventListener("click", () => {
     form.elements.query.value = button.dataset.searchExample;
     launch(button.dataset.searchExample, button.dataset.searchSource);
   }));
 
+  // The online search runs from lightnovels.js on the same form; this part lists the matches already in the library.
   novelForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const query = normalize(novelForm.elements.query.value);
+    const query = normalize(novelForm.elements.q.value);
     try {
       const { items = [] } = await loadCatalog();
       const novels = items.filter((item) => item.content_kind === "light_novel" && normalize(`${item.title} ${item.series} ${item.author}`).includes(query));
       novelResults.innerHTML = novels.length
-        ? `<div class="search-results">${novels.map((item) => `<a class="search-result" href="#library" data-page="library" data-library-focus="${escapeHtml(item.id)}"><span class="search-result-cover">${coverMarkup(item)}</span><div class="search-result-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || "")}</small><span class="search-result-meta"><span class="badge badge-success">${item.copies.length} fichier${item.copies.length > 1 ? "s" : ""}</span></span></div></a>`).join("")}</div>`
-        : `<div class="empty-state"><strong>Aucun light novel trouvé</strong><p>Aucun fichier correspondant dans tes dossiers.</p></div>`;
+        ? `<h3 class="search-count">Déjà dans ta bibliothèque</h3><div class="search-results">${novels.map((item) => `<a class="search-result" href="#library" data-page="library" data-library-focus="${escapeHtml(item.id)}"><span class="search-result-cover">${coverMarkup(item)}</span><div class="search-result-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || "")}</small><span class="search-result-meta"><span class="badge badge-success">${item.copies.length} fichier${item.copies.length > 1 ? "s" : ""}</span></span></div></a>`).join("")}</div>`
+        : "";
     } catch (error) {
-      novelResults.innerHTML = `<div class="empty-state"><strong>Recherche impossible</strong><p>${escapeHtml(error.message)}</p></div>`;
-    }
-    // One box for both: the same title is also searched in the online sources.
-    const online = root.querySelector("[data-ln-form]");
-    const title = novelForm.elements.query.value.trim();
-    if (title && online && !online.elements.source.disabled) {
-      online.elements.q.value = title;
-      online.requestSubmit();
+      novelResults.innerHTML = `<div class="search-warning">${escapeHtml(error.message)}</div>`;
     }
   });
 }

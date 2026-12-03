@@ -59,9 +59,12 @@ export async function connectorSources() {
       name: "Anna's Archive",
       // Only records the user imported from their own browser; nothing is requested from the site.
       async search(query) {
+        const saved = loadAnna();
         const tokens = normalize(query).split(" ").filter(Boolean);
-        return (loadAnna()?.results || [])
-          .filter((r) => tokens.every((t) => normalize(`${r.title} ${r.author} ${r.isbn || ""}`).includes(t)))
+        // The page imported for this very query is shown whole: Anna matches more loosely than the title.
+        const same = saved && normalize(saved.query) === normalize(query);
+        return (saved?.results || [])
+          .filter((r) => same || tokens.every((t) => normalize(`${r.title} ${r.author} ${r.isbn || ""}`).includes(t)))
           .map((r) => ({ title: r.title, author: r.author, detail: r.detail, cover: r.cover, link: r.link, source: "Anna's Archive" }));
       },
     });
@@ -151,20 +154,28 @@ export function initializeConnectors(root) {
   refresh().then(() => initializeAnna(root));
 }
 
+/** Address of the Anna's Archive search for `query`: Libris only builds the link, it never contacts the site. */
+export const annaSearchUrl = (query) => `${annaSite}/search?q=${encodeURIComponent(query.trim().slice(0, 200))}`;
+
+/** Bookmarklet that sends the open Anna results page back to this Libris (`#search/anna-import=<json>`). */
+export const annaBookmarklet = () => `javascript:(${exporterAnna.toString()})(${JSON.stringify(`${location.origin}/`)})`;
+
+/** Reads the cards of an Anna results page (HTML from the user's browser) and keeps them for the search. */
+export async function importAnna(html, query) {
+  const { results } = await apiPost("/api/connectors/anna/import", { html });
+  localStorage.setItem(annaKey, JSON.stringify({ date: Date.now(), query, results }));
+  return results;
+}
+
 async function initializeAnna(root) {
-  const panel = root.querySelector("#anna-section");
   const toggle = root.querySelector("[data-anna-toggle]");
-  const status = panel.querySelector("#anna-status");
-  const query = panel.querySelector("[name=anna-query]");
-  const open = panel.querySelector("#anna-open");
-  const paste = panel.querySelector("[name=anna-html]");
-  const file = panel.querySelector("[name=anna-file]");
+  const status = root.querySelector("#anna-status");
   const showStatus = () => {
     const on = isEnabled("anna");
     toggle.classList.toggle("on", on);
     toggle.setAttribute("aria-checked", String(on));
     const saved = loadAnna();
-    status.textContent = saved ? `${saved.results.length} fiche${saved.results.length > 1 ? "s" : ""} importée${saved.results.length > 1 ? "s" : ""} (${new Date(saved.date).toLocaleDateString("fr-FR")}).` : "Aucune page importée.";
+    status.textContent = saved ? `${saved.results.length} fiche${saved.results.length > 1 ? "s" : ""} importée${saved.results.length > 1 ? "s" : ""} le ${new Date(saved.date).toLocaleDateString("fr-FR")}.` : "";
   };
   toggle.addEventListener("click", async () => {
     try {
@@ -174,53 +185,5 @@ async function initializeAnna(root) {
       toast(e.message, "error");
     }
   });
-  // The query only builds a link: Libris never contacts Anna's Archive itself.
-  const syncLink = () => {
-    open.href = `${annaSite}/search?q=${encodeURIComponent(query.value.trim())}`;
-  };
-  query.addEventListener("input", syncLink);
-  syncLink();
-  // Copying a results page puts its HTML on the clipboard, record links included; its plain text has none.
-  paste.addEventListener("paste", (event) => {
-    const html = event.clipboardData?.getData("text/html");
-    if (!html) return;
-    event.preventDefault();
-    paste.value = html;
-    status.textContent = "Page collée avec ses liens : clique « Importer les fiches ».";
-  });
-  file.addEventListener("change", async () => {
-    if (file.files[0]) paste.value = await file.files[0].text();
-  });
-  panel.querySelector("#anna-import").addEventListener("click", (event) => withBusy(event.currentTarget, "Analyse…", async () => {
-    try {
-      const { results } = await apiPost("/api/connectors/anna/import", { html: paste.value });
-      localStorage.setItem(annaKey, JSON.stringify({ date: Date.now(), query: query.value.trim(), results }));
-      paste.value = "";
-      file.value = "";
-      toast(`${results.length} fiche${results.length > 1 ? "s" : ""} importée${results.length > 1 ? "s" : ""}.`);
-      showStatus();
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  }));
   showStatus();
-
-  // Bookmarklet: the opened page carries the cards in the hash (`#sources/anna-import=<json>`); nothing leaves the machine.
-  const bookmarklet = panel.querySelector("#anna-bookmarklet");
-  if (bookmarklet) bookmarklet.href = `javascript:(${exporterAnna.toString()})(${JSON.stringify(`${location.origin}/`)})`;
-  const marker = "#sources/anna-import=";
-  if (location.hash.startsWith(marker)) {
-    const raw = location.hash.slice(marker.length);
-    history.replaceState(null, "", "#sources");
-    try {
-      const { html } = JSON.parse(decodeURIComponent(raw));
-      const { results } = await apiPost("/api/connectors/anna/import", { html });
-      localStorage.setItem(annaKey, JSON.stringify({ date: Date.now(), query: "", results }));
-      panel.open = true;
-      toast(`${results.length} fiche${results.length > 1 ? "s" : ""} reçue${results.length > 1 ? "s" : ""} depuis le favori.`);
-      showStatus();
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  }
 }

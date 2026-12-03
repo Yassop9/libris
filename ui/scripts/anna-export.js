@@ -32,5 +32,5 @@ export function exporterAnna(destination) {
   const url=new URL('/search',location.origin);url.searchParams.set('q',new URL(location.href).searchParams.get('q')||'');
   const payload=JSON.stringify({url:url.href,html});
   if(new TextEncoder().encode(payload).length>600000){alert('Cette page est trop volumineuse. Enregistre-la en HTML puis importe-la dans le gestionnaire.');return}
-  window.open(destination+'#anna-import='+encodeURIComponent(payload),'_blank','noopener');
+  window.open(destination+'#search/anna-import='+encodeURIComponent(payload),'_blank','noopener');
 }

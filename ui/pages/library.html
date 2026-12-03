@@ -22,6 +22,12 @@
 </section>
 <section class="library-summary">
   <span id="library-count" aria-live="polite">Lecture du catalogue…</span>
+  <label class="library-filter">Emplacement
+    <select data-library-location aria-label="Filtrer par emplacement"></select>
+  </label>
+  <label class="library-filter">Auteur
+    <select data-library-author aria-label="Filtrer par auteur"></select>
+  </label>
   <label class="library-filter">Progression
     <select data-library-progress aria-label="Filtrer par progression">
       <option value="all">Toutes</option>
@@ -39,10 +45,13 @@
       <option value="title">Titre</option>
       <option value="read">Dernière lecture</option>
       <option value="added">Ajout récent</option>
+      <option value="size">Taille</option>
+      <option value="files">Nombre de fichiers</option>
       <option value="shelf">Ordre de l’étagère</option>
     </select>
   </label>
   <span class="summary-spacer"></span>
+  <button class="filter-chip" type="button" data-library-select aria-pressed="false" title="Ou ⌘-clic / Maj-clic sur une carte">Sélectionner</button>
   <div class="library-views" role="group" aria-label="Mode d’affichage">
     <button type="button" class="filter-chip active" data-library-view="grid" aria-pressed="true">Grille</button>
     <button type="button" class="filter-chip" data-library-view="list" aria-pressed="false">Liste</button>
@@ -53,4 +62,5 @@
 <div id="library-current-book"></div>
 <section class="library-results" id="library-books" aria-label="Livres de la bibliothèque"></section>
 <section class="series-notes" id="library-series-notes"></section>
+<div class="library-selection-bar card-surface" data-library-selection role="toolbar" aria-label="Actions sur la sélection" hidden></div>
 </div>

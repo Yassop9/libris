@@ -24,6 +24,13 @@
     </div>
   </form>
   <div class="recent-searches" data-recent-searches hidden></div>
+  <details class="anna-guide card-surface" data-anna-guide hidden>
+    <summary>Anna’s Archive · recherche dans ton navigateur</summary>
+    <p><b>Pour importer les résultats :</b> sur la page Anna ouverte, fais <kbd>⌘A</kbd> puis <kbd>⌘C</kbd>. Reviens ici, clique dans le champ ci-dessous et fais <kbd>⌘V</kbd>.</p>
+    <textarea rows="2" spellcheck="false" placeholder="Clique ici puis ⌘V pour importer les résultats copiés sur Anna" aria-label="Coller les résultats Anna" data-anna-paste></textarea>
+    <p><b>Autre possibilité, avec un favori :</b> une seule fois, glisse <a class="button button-subtle" draggable="true" href="#search" data-anna-bookmarklet title="Glisse ce lien dans ta barre de favoris">Vers Libris</a> dans la barre de favoris de ton navigateur. Termine toi-même toute vérification sur Anna, puis clique ce favori sur la page de résultats : les fiches arrivent ici. Aucun cookie n’est transmis.</p>
+    <p class="anna-row"><a class="button button-subtle" href="https://annas-archive.gd/search" target="_blank" rel="noopener noreferrer" data-anna-open>Rouvrir la recherche Anna</a><label class="button button-subtle">Importer une page Anna enregistrée…<input type="file" accept=".html,.htm,text/html" hidden data-anna-file /></label><small data-anna-status></small></p>
+  </details>
   <section class="content-section" id="book-results" aria-live="polite">
     <div class="section-heading">
       <div>
@@ -46,38 +53,23 @@
   </section>
 </section>
 
-<section class="search-panel" data-search-panel="light-novels" hidden>
-  <form class="search-hero card-surface" data-novel-search role="search">
-    <label class="visually-hidden" for="light-novel-query">Rechercher un light novel</label>
+<section class="search-panel ln-online" data-search-panel="light-novels" data-ln-online hidden>
+  <form class="search-hero card-surface" data-ln-form role="search">
+    <label class="visually-hidden" for="ln-query">Rechercher un light novel</label>
     <div class="search-field search-field-large">
       <span data-icon="magnifying-glass" aria-hidden="true"></span
-      ><input id="light-novel-query" name="query" type="search" placeholder="Titre, auteur ou série…" autocomplete="off" /><button class="button button-primary" type="submit">Rechercher</button>
+      ><input id="ln-query" name="q" type="search" placeholder="Titre du light novel…" autocomplete="off" /><button class="button button-primary" type="submit">Rechercher</button>
     </div>
     <div class="source-tags">
-      <span>Cherche dans tes dossiers et, pour un titre précis, dans les sources en ligne actives (résultats dans « Télécharger en ligne » plus bas).</span>
-    </div>
-  </form>
-  <section class="content-section" id="novel-results" aria-live="polite">
-    <div class="empty-state"><strong>Tes light novels</strong><p>Lance une recherche vide pour tous les afficher.</p></div>
-  </section>
-  <section class="content-section ln-online" data-ln-online>
-    <div class="section-heading">
-      <div>
-        <h2>Télécharger en ligne</h2>
-        <p>Sources françaises LNReader et Yarashii. Usage personnel : ne télécharge que ce que tu as le droit de lire hors ligne.</p>
-      </div>
-      <button class="button button-subtle" type="button" data-ln-sources-toggle aria-expanded="false">État des sources</button>
-    </div>
-    <div data-ln-setup></div>
-    <div class="card-surface" data-ln-sources hidden></div>
-    <form class="ln-form card-surface" data-ln-form role="search">
       <label class="visually-hidden" for="ln-source">Source</label>
       <select id="ln-source" name="source" disabled><option value="">Chargement…</option></select>
-      <label class="visually-hidden" for="ln-query">Titre à chercher</label>
-      <input id="ln-query" name="q" type="search" placeholder="Titre du light novel…" autocomplete="off" required />
-      <button class="button button-primary" type="submit">Rechercher</button>
-    </form>
-    <div id="ln-results" aria-live="polite"></div>
-    <div class="card-surface ln-novel" data-ln-novel hidden></div>
-  </section>
+      <span>Cherche dans tes dossiers et dans les sources en ligne actives. Usage personnel : ne télécharge que ce que tu as le droit de lire hors ligne.</span>
+      <button class="button button-subtle" type="button" data-ln-sources-toggle aria-expanded="false">État des sources</button>
+    </div>
+  </form>
+  <div data-ln-setup></div>
+  <div class="card-surface" data-ln-sources hidden></div>
+  <section class="content-section" id="novel-results" aria-live="polite"></section>
+  <div id="ln-results" aria-live="polite"></div>
+  <div class="card-surface ln-novel" data-ln-novel hidden></div>
 </section>

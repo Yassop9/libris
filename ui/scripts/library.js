@@ -10,13 +10,16 @@ import { mountLibraryImport } from "./library-import.js";
 import { loadShelves, openShelfOrderDialog, openShelvesDialog } from "./library-shelves.js";
 import { renderVolumePage } from "./library-volume.js";
 import { percentOf, progressBar, typeLabel, volumeCard, volumeRow, volumesOf } from "./library-volumes.js";
-import { notFoundMarkup } from "./ui-kit.js";
+import { notFoundMarkup, toast } from "./ui-kit.js";
+import { LOCATION_FILTERS, loadDamaged, locationBadges, retrieveSelection, selectionPlan, sendLabel, sendSelection } from "./library-locations.js";
 
 const PREFS_KEY = "libris-library-prefs";
 const SORTS = {
   title: (a, b) => a.title.localeCompare(b.title, "fr", { numeric: true }),
   read: (a, b) => (b.progress?.last_read_unix || 0) - (a.progress?.last_read_unix || 0),
   added: (a, b) => lastAdded(b) - lastAdded(a),
+  size: (a, b) => (b.size_bytes || 0) - (a.size_bytes || 0),
+  files: (a, b) => (b.copies?.length || 0) - (a.copies?.length || 0),
   shelf: (a, b) => a.title.localeCompare(b.title, "fr", { numeric: true }), // refined in filteredItems
 };
 const lastAdded = (item) => Math.max(0, ...(item.copies || []).map((copy) => copy.modified_unix || 0));
@@ -25,10 +28,11 @@ const duplicateBadge = (item) => item.duplicates
 const plural = (n, word) => `${n.toLocaleString("fr-FR")} ${word}${n > 1 ? "s" : ""}`;
 
 function loadPrefs() {
-  const defaults = { kind: "all", progress: "all", sort: "title", shelf: "all", view: localStorage.getItem("libris-library-view") };
+  const defaults = { kind: "all", progress: "all", location: "all", author: "all", sort: "title", shelf: "all", view: localStorage.getItem("libris-library-view") };
   try { Object.assign(defaults, JSON.parse(localStorage.getItem(PREFS_KEY))); } catch { /* defaults */ }
   if (!["grid", "list", "shelf"].includes(defaults.view)) defaults.view = "grid";
   if (!SORTS[defaults.sort]) defaults.sort = "title";
+  if (!LOCATION_FILTERS[defaults.location]) defaults.location = "all";
   return defaults;
 }
 
@@ -55,6 +59,10 @@ export async function initializeLibrary() {
     let shelfList = shelves;
     let activeBook = routeParam() || null;
     let activeVolume = routeSub() || null;
+    // Damaged files come from the last integrity check; Vivlio badges only make sense when the reader is known.
+    const ctx = { damaged: new Set(), readerKnown: sources.some((source) => source.source_kind === "vivlio" && source.available) };
+    const selected = new Set();
+    let selecting = false;
     const savePrefs = () => { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); localStorage.setItem("libris-library-view", prefs.view); };
 
     status.innerHTML = sources.length ? sources.map((source) =>
@@ -81,6 +89,8 @@ export async function initializeLibrary() {
       return items.filter((item) => {
         if (prefs.kind !== "all" && (prefs.kind === "manga") !== (item.content_kind === "manga")) return false;
         if (prefs.progress !== "all" && (item.progress?.state || "unread") !== prefs.progress) return false;
+        if (!LOCATION_FILTERS[prefs.location][1](item, ctx)) return false;
+        if (prefs.author !== "all" && (item.author || "") !== prefs.author) return false;
         if (shelf && !shelf.work_ids.includes(item.id)) return false;
         const copies = (item.copies || []).map((copy) => `${copy.source_name} ${copy.relative_path}`).join(" ");
         return `${item.title} ${item.series || ""} ${item.author || ""} ${copies}`.toLocaleLowerCase("fr").includes(query);
@@ -89,8 +99,9 @@ export async function initializeLibrary() {
         : SORTS[prefs.sort]);
     };
     const href = (item) => `#library/${encodeURIComponent(item.id)}`;
-    const card = (item) => `<a class="library-book-card" href="${href(item)}" aria-label="${escapeHtml(item.title)}"><span class="library-book-cover">${coverMarkup(item)}</span><span class="library-book-info"><strong title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || typeLabel(item))}</small>${progressBar(percentOf(item.progress))}${duplicateBadge(item)}</span></a>`;
-    const row = (item) => `<a class="library-work-row" href="${href(item)}" aria-label="${escapeHtml(item.title)}"><span class="library-row-cover">${coverMarkup(item)}</span><span class="library-row-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml([item.author, item.formats.join(" · ")].filter(Boolean).join(" · "))}</small></span><span class="library-row-state">${plural(volumesOf(item).length, "volume")}</span></a>`;
+    const picked = (item) => selected.has(item.id) ? ` is-selected" aria-current="true` : "";
+    const card = (item) => `<a class="library-book-card${picked(item)}" href="${href(item)}" data-work="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title)}"><span class="library-book-cover">${coverMarkup(item)}</span><span class="library-book-info"><strong title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</strong><small>${escapeHtml(item.author || item.series || typeLabel(item))}</small>${progressBar(percentOf(item.progress))}${locationBadges(item, ctx)}${duplicateBadge(item)}</span></a>`;
+    const row = (item) => `<a class="library-work-row${picked(item)}" href="${href(item)}" data-work="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title)}"><span class="library-row-cover">${coverMarkup(item)}</span><span class="library-row-info"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml([item.author, item.formats.join(" · ")].filter(Boolean).join(" · "))}</small>${locationBadges(item, ctx)}</span><span class="library-row-state">${plural(volumesOf(item).length, "volume")}<small>${escapeHtml(formatSize(item.size_bytes))}</small></span></a>`;
 
     const seriesHeader = (item, volumes) => {
       const counts = { reading: 0, finished: 0, unread: 0 };
@@ -156,14 +167,88 @@ export async function initializeLibrary() {
       if (!filtered.length) setResults(`<div class="empty-state"><strong>Aucun livre trouvé</strong><p>Essaie avec un autre filtre ou une autre recherche.</p></div>`);
       else setResults(filtered.map(prefs.view === "list" ? row : card).join(""), resultClass());
       renderIcons(list);
+      drawSelection();
     };
+
+    const bar = root.querySelector("[data-library-selection]");
+    const selectButton = root.querySelector("[data-library-select]");
+    const drawSelection = () => {
+      const chosen = items.filter((item) => selected.has(item.id));
+      selectButton.classList.toggle("active", selecting);
+      selectButton.setAttribute("aria-pressed", String(selecting));
+      bar.hidden = !chosen.length || Boolean(activeBook);
+      if (bar.hidden) return;
+      const plan = selectionPlan(chosen);
+      bar.innerHTML = `<strong>${plural(chosen.length, "série")} sélectionnée${chosen.length > 1 ? "s" : ""}</strong>
+        <button class="button button-primary" type="button" data-selection-send ${plan.sendCount && ctx.readerKnown ? "" : "disabled"} title="${ctx.readerKnown ? (plan.sendCount ? "" : "Tout est déjà sur la Vivlio.") : "Branche la Vivlio."}">${escapeHtml(sendLabel(plan))}</button>
+        <button class="button" type="button" data-selection-retrieve ${plan.retrieve.length ? "" : "disabled"} title="${plan.retrieve.length ? "" : "Aucun volume présent seulement sur la Vivlio."}">Récupérer sur le Mac${plan.retrieve.length ? ` (${plan.retrieve.length})` : ""}</button>
+        <button class="button button-subtle" type="button" data-selection-all>Tout sélectionner</button>
+        <button class="button button-subtle" type="button" data-selection-clear>Annuler</button>`;
+      bar.plan = plan;
+    };
+    const markCards = () => list.querySelectorAll("[data-work]").forEach((cardElement) => {
+      const on = selected.has(cardElement.dataset.work);
+      cardElement.classList.toggle("is-selected", on);
+      if (on) cardElement.setAttribute("aria-current", "true"); else cardElement.removeAttribute("aria-current");
+    });
+    let anchor = null;
+    list.addEventListener("click", (event) => {
+      const cardElement = event.target.closest("[data-work]");
+      if (!cardElement || !(selecting || event.metaKey || event.ctrlKey || event.shiftKey)) return;
+      event.preventDefault();
+      const id = cardElement.dataset.work;
+      const ids = [...list.querySelectorAll("[data-work]")].map((element) => element.dataset.work);
+      if (event.shiftKey && anchor && ids.includes(anchor)) {
+        const [from, to] = [ids.indexOf(anchor), ids.indexOf(id)].sort((a, b) => a - b);
+        ids.slice(from, to + 1).forEach((entry) => selected.add(entry));
+      } else if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      anchor = id;
+      markCards();
+      drawSelection();
+    });
+    selectButton.addEventListener("click", () => {
+      selecting = !selecting;
+      if (!selecting) selected.clear();
+      markCards();
+      drawSelection();
+    });
+    bar.addEventListener("click", async (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.matches("[data-selection-clear]")) { selected.clear(); selecting = false; }
+      else if (button.matches("[data-selection-all]")) list.querySelectorAll("[data-work]").forEach((element) => selected.add(element.dataset.work));
+      else {
+        button.disabled = true;
+        try {
+          if (button.matches("[data-selection-send]")) await sendSelection(bar.plan);
+          if (button.matches("[data-selection-retrieve]")) await retrieveSelection(bar.plan);
+        } catch (error) {
+          toast(error.message || String(error), "error");
+        }
+        button.disabled = false;
+      }
+      markCards();
+      drawSelection();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && bar.isConnected && selected.size) { selected.clear(); selecting = false; markCards(); drawSelection(); }
+    });
+
+    const locationSelect = root.querySelector("[data-library-location]");
+    locationSelect.innerHTML = Object.entries(LOCATION_FILTERS).map(([value, [label]]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("");
+    const authors = [...new Set(items.map((item) => item.author).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+    if (prefs.author !== "all" && !authors.includes(prefs.author)) prefs.author = "all";
+    root.querySelector("[data-library-author]").innerHTML = `<option value="all">Tous</option>${authors.map((author) => `<option value="${escapeHtml(author)}">${escapeHtml(author)}</option>`).join("")}`;
+    root.querySelector("[data-library-author]").closest("label").hidden = authors.length < 2;
+    loadDamaged().then((damaged) => { ctx.damaged = damaged; if (list.isConnected) render(); }).catch(() => {});
 
     const pressed = (buttons, isOn) => buttons.forEach((button) => { button.classList.toggle("active", isOn(button)); button.setAttribute("aria-pressed", String(isOn(button))); });
     const kindButtons = [...root.querySelectorAll("[data-library-kind]")];
     const viewButtons = [...root.querySelectorAll("[data-library-view]")];
     kindButtons.forEach((button) => button.addEventListener("click", () => { prefs.kind = button.dataset.libraryKind; savePrefs(); pressed(kindButtons, (b) => b === button); render(); }));
     viewButtons.forEach((button) => button.addEventListener("click", () => { prefs.view = button.dataset.libraryView; savePrefs(); pressed(viewButtons, (b) => b === button); render(); }));
-    for (const [name, key] of [["[data-library-progress]", "progress"], ["[data-library-sort]", "sort"], ["[data-library-shelf]", "shelf"]]) {
+    for (const [name, key] of [["[data-library-progress]", "progress"], ["[data-library-location]", "location"], ["[data-library-author]", "author"], ["[data-library-sort]", "sort"], ["[data-library-shelf]", "shelf"]]) {
       const select = root.querySelector(name);
       select.value = prefs[key];
       select.addEventListener("change", () => { prefs[key] = select.value; orderButton.hidden = prefs.shelf === "all"; savePrefs(); render(); });
@@ -180,6 +265,7 @@ export async function initializeLibrary() {
       activeVolume = sub || null;
       search.value = activeBook ? "" : listState.query;
       render();
+      drawSelection();
       window.scrollTo({ top: activeBook ? 0 : listState.scroll });
     });
     search.addEventListener("input", render);

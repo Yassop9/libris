@@ -4,8 +4,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Ajouté
+
+- Bibliothèque : badges d’emplacement sur les cartes et la liste (Les deux, Hors Vivlio, Vivlio seule, Disque, Conflit, Endommagé), filtres Emplacement et Auteur, tris par taille et nombre de fichiers, sélection multiple (⌘-clic, Maj-clic ou « Sélectionner ») avec envoi groupé sur la Vivlio et récupération sur le Mac, comme dans le Gestionnaire Vivlio.
+- Light novels : choix des chapitres par cases à cocher, Tout / Aucun / Non exportés, groupes de 50, plage « du … au … », nombre et durée estimée, lien « Page du site ».
+
+### Modifié
+
+- Light novels : une seule case de recherche (dossiers et sources en ligne), au lieu de deux.
+- Anna’s Archive : l’import se fait dans Rechercher, comme dans le Gestionnaire Vivlio. Lancer une recherche ouvre Anna dans le navigateur ; coller la page (⌘V) importe aussitôt les fiches, qui s’affichent avec les résultats.
+
 ### Corrigé
 
+- Anna’s Archive : le favori « Vers Libris » ouvrait une page introuvable et n’importait rien.
 - Tests Yarashii : les deux pages complètes du site (156 Ko) sont remplacées par des pages synthétiques de même structure (10 Ko), sans contenu copié ; les tests vérifient en plus l’exclusion des doublons, des autres catégories et des liens non HTTPS, et le tri des volumes.
 
 - Recherche de light novels : la case de l’onglet « Light novels » cherche aussi dans les sources en ligne actives (elle ne cherchait que dans les dossiers, ce qui faisait croire que les sources ne marchaient pas) ; le panneau « État des sources » a retrouvé ses marges.
