@@ -21,7 +21,7 @@ export async function renderRakuyomi() {
     ${s.settings_error ? `<div class="empty-state"><strong>Lecture impossible</strong><p>${escapeHtml(s.settings_error)}</p></div>` : `
     <div class="file-list">${lists || "<div><small>Aucun catalogue.</small></div>"}</div>
     <form class="raku-add" data-raku-add><input type="url" class="path-field" placeholder="https://…/index.min.json" aria-label="Adresse d’un catalogue de sources" required><button class="button" type="submit">Ajouter</button></form>
-    <p class="raku-meta"><small>Langues : ${escapeHtml(s.languages.join(", ") || "—")} · Stockage : ${escapeHtml(s.storage_size_limit || "—")} · ${count} source${count > 1 ? "s" : ""} installée${count > 1 ? "s" : ""}${count > 1 ? "s" : ""}${count ? ` (${escapeHtml(s.sources.join(", "))})` : ""}</small></p>
+    <p class="raku-meta"><small>Langues : ${escapeHtml(s.languages.join(", ") || "—")} · Stockage : ${escapeHtml(s.storage_size_limit || "—")} · ${count} source${count > 1 ? "s" : ""} installée${count > 1 ? "s" : ""}${count ? ` (${escapeHtml(s.sources.join(", "))})` : ""}</small></p>
     <p class="raku-meta"><small>Les sources (.aix), les langues et le dossier de stockage se gèrent depuis Rakuyomi dans KOReader.</small></p>`}`;
 
   const update = async (button, action, url, done) => {
