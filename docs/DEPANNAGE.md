@@ -40,7 +40,7 @@ Libris écrit ses messages d’erreur dans le terminal qui l’a lancé (pas de 
 
 ## Libris modifie-t-il mes fichiers ?
 
-Il lit tes dossiers. Il écrit sur la liseuse uniquement quand tu demandes un envoi, un retrait ou une opération sur les extensions, avec vérification des copies. Il ne supprime un livre de la liseuse que si une copie identique existe sur le Mac.
+Seulement quand tu le demandes, et toujours de façon récupérable. Sur l’ordinateur : déplacement ou renommage (sans écraser), mise à la Corbeille du système (jamais de suppression définitive), optimisation EPUB (original sauvegardé et restaurable). Sur la liseuse : envoi, remplacement, retrait ou rangement des `.sdr`, avec copies vérifiées ; ce qui est remplacé ou retiré va dans `Libris/mis-de-cote` et se remet en place. La progression KOReader est conservée.
 
 ## Mes livres sur un disque externe n’apparaissent pas
 
