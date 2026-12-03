@@ -120,7 +120,8 @@ jobs:
           test -f build/Libris/ui/index.html
           test -f build/Libris/lnreader/engine.js
           if find build/Libris \( -iname '*.cbz' -o -iname '*.cbr' -o -iname '*.epub' -o -iname '*.sdr' -o -name 'config.json' -o -name 'journal.json' -o -name 'notes.json' -o -iname '*backup*' -o -name '.env' \) | grep .; then echo 'Fichier personnel dans le paquet'; exit 1; fi
-          tar -tf "build/Libris-$VERSION-Windows-x64-portable.zip" | grep -qE 'Libris[/\\]libris.exe'
+          # Le tar de Git Bash ne lit pas les ZIP : Python (présent sur le runner) liste l'archive.
+          python -m zipfile -l "build/Libris-$VERSION-Windows-x64-portable.zip" | grep -E 'Libris[/\\]libris.exe' >/dev/null
       - name: Installation silencieuse (utilisateur courant, sans droits administrateur)
         shell: pwsh
         run: |
