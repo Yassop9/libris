@@ -19,7 +19,9 @@ impl AppConfig {
     pub fn load() -> io::Result<Self> {
         let path = config_path()?;
         match fs::read(&path) {
-            Ok(contents) => serde_json::from_slice(&contents).map_err(invalid_config),
+            Ok(contents) => {
+                serde_json::from_slice(crate::store::without_bom(&contents)).map_err(invalid_config)
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(error),
         }

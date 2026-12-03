@@ -68,7 +68,8 @@ pub fn lnreader_dir() -> PathBuf {
     let c = candidates(
         "LIBRIS_LNREADER_DIR",
         exe_dir().as_deref(),
-        "tools/lnreader",
+        // Windows installer and portable zip ship it as `lnreader\` next to libris.exe.
+        "lnreader",
         "lnreader",
         "tools/lnreader",
     );

@@ -78,9 +78,14 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
+/// Windows editors (Notepad, PowerShell `Out-File -Encoding utf8`) may start a JSON file with a BOM.
+pub fn without_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)
+}
+
 fn read_unlocked<T: DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
     match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
+        Ok(bytes) => serde_json::from_slice(without_bom(&bytes))
             .map_err(|e| format!("{} est corrompu : {e}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(format!("Lecture de {} impossible : {e}", path.display())),
@@ -115,6 +120,16 @@ pub fn test_dir(name: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_written_with_a_bom_still_reads() {
+        let dir = test_dir("bom");
+        let path = dir.join("config.json");
+        std::fs::write(&path, b"\xEF\xBB\xBF{\"a\": 1}").unwrap();
+        let value: std::collections::BTreeMap<String, u32> = read_json(&path).unwrap();
+        assert_eq!(value["a"], 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn concurrent_updates_lose_nothing() {
