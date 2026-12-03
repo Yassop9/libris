@@ -107,7 +107,10 @@ export async function initializeLightNovels(root) {
         drawSources(data.checking);
         if (!data.checking) break;
       }
-    } catch {}
+    } catch (error) {
+      toast(`Suivi de la vérification interrompu : ${error.message}`, "error");
+      drawSources(false);
+    }
     polling = false;
     drawForm();
   };

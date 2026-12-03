@@ -51,10 +51,17 @@ pub enum LnError {
     Io(String),
 }
 
+/// The packages ship Node.js; this only shows when it was removed or Libris runs from the sources.
+const NODE_HINT: &str = if cfg!(windows) {
+    "Réinstalle Libris (Node.js y est inclus) ou installe Node.js 20 ou plus depuis nodejs.org, puis relance Libris."
+} else {
+    "Réinstalle Libris (Node.js y est inclus) ou installe Node.js 20 ou plus (par exemple : brew install node), puis relance Libris."
+};
+
 impl fmt::Display for LnError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NodeMissing => write!(f, "Node.js est introuvable : installe Node.js 20 ou plus (par exemple avec Homebrew : brew install node), puis relance Libris."),
+            Self::NodeMissing => write!(f, "Node.js est introuvable. {NODE_HINT}"),
             Self::DepsMissing(d) => write!(f, "Dépendances du moteur light novels absentes : lance « npm ci » dans {}.", d.display()),
             #[cfg(not(any(target_os = "macos", windows)))]
             Self::SandboxMissing => write!(f, "Aucune isolation des plugins n’est validée sur ce système : les sources LNReader sont désactivées par sécurité."),
@@ -344,9 +351,12 @@ impl LightNovels {
         let plugins = self.engine().plugins().len();
         Status {
             node,
-            node_hint: "Installe Node.js 20 ou plus (par exemple : brew install node), puis relance Libris.",
+            node_hint: NODE_HINT,
             deps,
-            deps_hint: format!("Dans le dossier {}, lance : npm ci", self.engine_dir.display()),
+            deps_hint: format!(
+                "Dans le dossier {}, lance : npm ci",
+                self.engine_dir.display()
+            ),
             sandbox,
             plugins,
             ready: node && deps && sandbox && plugins > 0,

@@ -141,11 +141,14 @@ pub fn replace_book(
         }
     };
     if let Err(e) = fs::rename(&part, &dest) {
-        let _ = fs::rename(mount.join(&aside), &old); // put the old file back
         let _ = fs::remove_file(&part);
-        return Err(format!(
-            "Remplacement impossible, ancien fichier remis en place : {e}"
-        ));
+        return Err(match fs::rename(mount.join(&aside), &old) {
+            Ok(()) => format!("Remplacement impossible, ancien fichier remis en place : {e}"),
+            Err(_) => format!(
+                "Remplacement impossible : {e}. L’ancien fichier est resté dans {} (Remettre en place).",
+                crate::platform::slash_path(&aside)
+            ),
+        });
     }
     if let Some(dir) = dest.parent() {
         let name = dest
