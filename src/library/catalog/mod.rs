@@ -13,6 +13,7 @@ use super::scanner::{scan_directory, ScanIssue};
 use super::RootKind;
 use crate::config::AppConfig;
 use crate::device::progress::ReadingProgress;
+use crate::platform::Canonical;
 use cache::{load_catalog_cache, save_catalog_cache};
 use entries::{describe_entry, CatalogEntry};
 use grouping::group_books;
@@ -136,7 +137,7 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
 
         let source_root = source
             .scan_root
-            .canonicalize()
+            .canonical()
             .unwrap_or(source.scan_root.clone());
         let mut issues = scan.issues;
         for file in scan.files {
@@ -231,7 +232,7 @@ pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
                 format!(
                     "/api/library/cover?source_id={}&path={}",
                     copy.source_id,
-                    encode_query_component(&copy.relative_path.to_string_lossy())
+                    encode_query_component(&crate::platform::slash_path(&copy.relative_path))
                 )
             })
         });

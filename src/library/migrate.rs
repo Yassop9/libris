@@ -1,5 +1,6 @@
 //! Moves a library root to another folder: verified copy of every file, never deletes the source.
 use crate::device::transfer::fsops;
+use crate::platform::Canonical;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -69,10 +70,10 @@ fn list_files(root: &Path) -> Result<Vec<(PathBuf, u64)>, String> {
 /// Checks the destination is an existing folder that does not overlap the source or any protected path.
 pub fn validate(source: &Path, dest: &Path, protected: &[PathBuf]) -> Result<PathBuf, String> {
     let dest = dest
-        .canonicalize()
+        .canonical()
         .map_err(|_| "Le dossier de destination est introuvable.".to_string())?;
     let source = source
-        .canonicalize()
+        .canonical()
         .map_err(|_| "Le dossier source est introuvable (disque débranché ?).".to_string())?;
     if !dest.is_dir() || dest.parent().is_none() || dest == Path::new("/Volumes") {
         return Err("Choisis un dossier de destination précis.".into());
@@ -83,7 +84,7 @@ pub fn validate(source: &Path, dest: &Path, protected: &[PathBuf]) -> Result<Pat
     }
     if protected
         .iter()
-        .any(|p| overlaps(&p.canonicalize().unwrap_or_else(|_| p.clone())))
+        .any(|p| overlaps(&p.canonical().unwrap_or_else(|_| p.clone())))
     {
         return Err("Cette destination chevauche une autre source ou la liseuse.".into());
     }

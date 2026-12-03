@@ -55,7 +55,7 @@ impl fmt::Display for LnError {
             Self::SandboxMissing => write!(f, "Téléchargement de light novels indisponible sous Windows (pas d’isolation des plugins)."),
             #[cfg(target_os = "macos")]
             Self::SandboxMissing => write!(f, "Le bac à sable macOS (sandbox-exec) est absent de ce Mac : les light novels sont désactivés par sécurité."),
-            Self::CurlMissing => write!(f, "curl est introuvable (/usr/bin/curl) : impossible de contacter ce site."),
+            Self::CurlMissing => write!(f, "curl est introuvable sur cet ordinateur : impossible de contacter ce site."),
             Self::Source(m) => write!(f, "Source indisponible : {m}"),
             Self::Protected(m) => write!(f, "{m}"),
             Self::Interrupted { kept, reason } => write!(f, "Export interrompu ({reason}) : {kept} chapitre(s) récupéré(s) sont gardés ; relance le même export pour reprendre sans les retélécharger."),

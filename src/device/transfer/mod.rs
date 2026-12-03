@@ -110,7 +110,7 @@ fn send_one(root: &Path, item: &TransferItem, policy: ConflictPolicy, stamp: &st
     let rel = naming::dest_relative(item);
     let report = |dest: &Path, status, message: &str| FileReport {
         source: item.source.clone(),
-        destination: Some(dest.to_string_lossy().into_owned()),
+        destination: Some(crate::platform::slash_path(dest)),
         status,
         message: message.into(),
     };

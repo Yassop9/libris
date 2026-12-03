@@ -1,3 +1,4 @@
+use crate::platform::Canonical;
 use serde::Serialize;
 #[cfg(target_os = "macos")]
 use std::fs;
@@ -20,7 +21,7 @@ pub fn is_vivlio_root(path: &Path) -> bool {
 pub fn discover(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(path) = configured {
         if is_vivlio_root(path) {
-            return path.canonicalize().ok();
+            return path.canonical().ok();
         }
     }
 
@@ -42,7 +43,7 @@ pub fn discover(configured: Option<&Path>) -> Option<PathBuf> {
         candidates
             .into_iter()
             .next()
-            .and_then(|path| path.canonicalize().ok())
+            .and_then(|path| path.canonical().ok())
     }
 
     #[cfg(target_os = "windows")]
@@ -50,7 +51,7 @@ pub fn discover(configured: Option<&Path>) -> Option<PathBuf> {
         for letter in b'D'..=b'Z' {
             let path = PathBuf::from(format!("{}:\\", letter as char));
             if is_vivlio_root(&path) {
-                return path.canonicalize().ok().or(Some(path));
+                return path.canonical().ok().or(Some(path));
             }
         }
         None

@@ -1,4 +1,5 @@
 use crate::library::{LibraryRoot, RootKind};
+use crate::platform::Canonical;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -81,7 +82,7 @@ impl Default for AppConfig {
             .map(PathBuf::from)
             .map(|home| home.join("Mangas"))
             .filter(|path| path.is_dir())
-            .and_then(|path| path.canonicalize().ok())
+            .and_then(|path| path.canonical().ok())
             .map(|path| LibraryRoot::from_path(path, RootKind::Local));
         Self {
             library_roots: local.into_iter().collect(),

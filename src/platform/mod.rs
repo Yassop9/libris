@@ -168,3 +168,78 @@ mod tests {
         fs::remove_dir_all(temp).unwrap();
     }
 }
+
+/// `canonicalize` without Windows' `\\?\` prefix, so stored, shown and compared paths
+/// all look like `C:\Users\…` (the prefix also confuses Explorer and PowerShell).
+pub trait Canonical {
+    fn canonical(&self) -> io::Result<PathBuf>;
+}
+
+impl<P: AsRef<std::path::Path>> Canonical for P {
+    fn canonical(&self) -> io::Result<PathBuf> {
+        let path = std::fs::canonicalize(self)?;
+        Ok(strip_verbatim(path))
+    }
+}
+
+/// The system curl, by absolute path so a program named curl elsewhere in PATH is never run.
+/// Windows 10 (1803) and later ship it in System32.
+pub fn curl() -> PathBuf {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        PathBuf::from(root).join(r"System32\curl.exe")
+    } else {
+        PathBuf::from("/usr/bin/curl")
+    }
+}
+
+/// What a child started with `env_clear()` still needs: Windows sockets fail to start
+/// without `SystemRoot`, so curl could not connect at all.
+pub fn essential_env() -> Vec<(&'static str, std::ffi::OsString)> {
+    if cfg!(windows) {
+        std::env::var_os("SystemRoot")
+            .map(|root| vec![("SystemRoot", root)])
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    }
+}
+
+/// A relative path as the UI and the API spell it: `/` between folders on every system.
+pub fn slash_path(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    }
+}
+
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    // Only `\\?\C:\…` and short enough for the classic API; UNC and long paths keep the prefix.
+    match text.strip_prefix(r"\\?\") {
+        Some(rest)
+            if rest.len() < 260
+                && rest.as_bytes().get(1) == Some(&b':')
+                && rest.as_bytes()[0].is_ascii_alphabetic() =>
+        {
+            PathBuf::from(rest)
+        }
+        _ => path,
+    }
+}
+
+#[cfg(test)]
+mod canonical_tests {
+    use super::strip_verbatim;
+    use std::path::PathBuf;
+
+    #[test]
+    fn drops_only_the_drive_verbatim_prefix() {
+        let p = |s: &str| strip_verbatim(PathBuf::from(s));
+        assert_eq!(p(r"\\?\C:\Users\a"), PathBuf::from(r"C:\Users\a"));
+        assert_eq!(p(r"\\?\UNC\srv\share"), PathBuf::from(r"\\?\UNC\srv\share"));
+        assert_eq!(p("/Users/a"), PathBuf::from("/Users/a"));
+    }
+}

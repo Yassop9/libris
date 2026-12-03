@@ -425,6 +425,8 @@ kbd { padding: 3px 6px; border: 1px solid var(--border); border-radius: 5px; col
 .small-mark { width: 29px; height: 29px; border-radius: 9px; font-size: 14px; }
 
 /* ---- Interface pass: real data components, consistent interactions ---- */
+/* Focus moved here after navigation is for screen readers; the page itself is not a control. */
+#page-content:focus { outline: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .settings-nav button { border: 0; background: none; text-align: left; font: inherit; font-size: 13px; }
 .settings-section > .button { justify-self: start; }

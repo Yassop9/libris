@@ -3,6 +3,7 @@ use crate::config::AppConfig;
 use crate::device::detect::discover as discover_vivlio;
 use crate::journal::{self, Detail, Status};
 use crate::platform;
+use crate::platform::Canonical;
 use crate::suwayomi::{
     self, import_chapters, new_chapters, scan_downloads, ChapterKey, DiskChapter, ImportStatus,
     DEFAULT_BASE_URL,
@@ -73,7 +74,7 @@ fn select_downloads() -> super::ApiResult {
     let Some(path) = platform::choose_folder().map_err(|e| e.to_string())? else {
         return Ok(json!({"cancelled": true}));
     };
-    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    let path = path.canonical().map_err(|e| e.to_string())?;
     if !path.is_dir() {
         return Err("Ce chemin n’est pas un dossier.".into());
     }

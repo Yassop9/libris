@@ -77,6 +77,7 @@ fn identical_file_is_skipped_and_different_one_gets_suffix() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "« : » est interdit dans un nom de dossier Windows")]
 fn folder_of_images_becomes_stored_cbz_in_natural_order() {
     let root = temp("folder");
     let chap = root.join("dl/mangas/Src/Some: Series/Chapter 7.5");

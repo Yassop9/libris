@@ -383,7 +383,7 @@ mod cover_route_tests {
 
         assert_eq!(
             resolve_cover_path(&root, &relative).unwrap(),
-            cover.canonicalize().unwrap()
+            crate::platform::Canonical::canonical(&cover).unwrap()
         );
         fs::remove_dir_all(temp).unwrap();
     }

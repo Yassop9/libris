@@ -47,4 +47,4 @@ Vérifie que le disque est monté, puis ajoute son dossier dans Paramètres. Les
 
 ## Un connecteur est refusé
 
-Seules les URL `https://` vers un nom de domaine public sont acceptées (pas d’IP, de `localhost`, de réseau local), et le chemin d’appel utilise `/usr/bin/curl`.
+Seules les URL `https://` vers un nom de domaine public sont acceptées (pas d’IP, de `localhost`, de réseau local), et l’appel passe par le curl du système (`/usr/bin/curl` sur macOS, `C:\Windows\System32\curl.exe` sur Windows).

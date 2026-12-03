@@ -1,4 +1,4 @@
-//! HTTPS-only downloads through the system `/usr/bin/curl`, restricted to a list of allowed hosts.
+//! HTTPS-only downloads through the system curl (`platform::curl`), restricted to a list of allowed hosts.
 //! Redirects are followed by hand so that every hop is checked against the list.
 
 use super::{LnError, Result};
@@ -6,7 +6,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const CURL: &str = "/usr/bin/curl";
 const AGENT: &str = "Libris/0.1 (lecteur personnel ; une requête à la fois)";
 
 /// Host of an `https://` URL, lowercased; `None` for any other scheme or a URL with credentials.
@@ -63,7 +62,7 @@ pub fn get(
     timeout_s: u32,
     dest: Option<&Path>,
 ) -> Result<Vec<u8>> {
-    if !Path::new(CURL).is_file() {
+    if !crate::platform::curl().is_file() {
         return Err(LnError::CurlMissing);
     }
     let part: Option<PathBuf> = dest.map(|d| d.with_extension("epub.part"));
@@ -78,7 +77,7 @@ pub fn get(
         let out = part
             .as_ref()
             .map_or_else(|| "-".to_string(), |p| p.to_string_lossy().into_owned());
-        let mut child = Command::new(CURL)
+        let mut child = Command::new(crate::platform::curl())
             .args([
                 "-q",
                 "-sS",
@@ -107,6 +106,7 @@ pub fn get(
                 &url,
             ])
             .env_clear()
+            .envs(crate::platform::essential_env())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

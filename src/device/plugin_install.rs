@@ -403,7 +403,7 @@ fn format_stamp(secs: u64) -> String {
     )
 }
 
-// ---- Téléchargement (macOS /usr/bin/curl, GitHub uniquement) ----
+// ---- Téléchargement (curl du système, GitHub uniquement) ----
 
 fn check_url(url: &str) -> Result<()> {
     let host = url
@@ -423,7 +423,7 @@ fn fetch(url: &str, out: &Path) -> Result<()> {
     let mut url = url.to_owned();
     for _ in 0..5 {
         check_url(&url)?;
-        let output = Command::new("/usr/bin/curl")
+        let output = Command::new(crate::platform::curl())
             .args([
                 "-sS",
                 "--max-time",

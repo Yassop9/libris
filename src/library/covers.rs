@@ -174,6 +174,7 @@ mod tests {
     }
 }
 use super::fingerprint::full_hash;
+use crate::platform::Canonical;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::fmt;
@@ -365,7 +366,7 @@ pub(crate) fn canonical_book_path(
     {
         return Err(CoverError::UnsafePath);
     }
-    let root = root.canonicalize()?;
+    let root = root.canonical()?;
     let mut candidate = root.clone();
     let components: Vec<_> = relative_path.components().collect();
     for (index, component) in components.iter().enumerate() {
@@ -380,7 +381,7 @@ pub(crate) fn canonical_book_path(
             return Err(CoverError::UnsafePath);
         }
     }
-    let book = candidate.canonicalize()?;
+    let book = candidate.canonical()?;
     if !book.is_file() {
         return Err(CoverError::UnsafePath);
     }

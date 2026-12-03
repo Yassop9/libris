@@ -39,8 +39,7 @@ jobs:
       - name: Format
         run: cargo fmt --check
       - name: Clippy
-        # Sans « -D warnings » : le code actuel émet encore des avertissements clippy, à résorber avant de durcir.
-        run: cargo clippy --locked --all-targets
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Moteur light novels (dépendances npm)
         run: (cd tools/lnreader && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
       - name: Tests Rust

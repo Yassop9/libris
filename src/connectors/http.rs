@@ -1,11 +1,10 @@
-//! HTTPS GET through `/usr/bin/curl`. Every hop (first URL and each redirect) is checked by `url_allowed`,
+//! HTTPS GET through the system curl (`platform::curl`). Every hop (first URL and each redirect) is checked by `url_allowed`,
 //! then its host is resolved here, rejected if any address is non-public, and curl is pinned to the
 //! vetted address (`--resolve`) so a second DNS answer cannot redirect the request.
 use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
 use std::process::{Command, Stdio};
 
-const CURL: &str = "/usr/bin/curl";
 const AGENT: &str = "Libris/0.1 (connecteur personnel)";
 const MAX_HOPS: usize = 5;
 
@@ -138,7 +137,7 @@ pub fn get(url: &str, max: u64, timeout_s: u32, accept: &str) -> Result<Vec<u8>,
             IpAddr::V6(v6) => format!("{host}:443:[{v6}]"),
             IpAddr::V4(v4) => format!("{host}:443:{v4}"),
         };
-        let mut child = Command::new(CURL)
+        let mut child = Command::new(crate::platform::curl())
             .args([
                 "-q",
                 "--resolve",
@@ -160,6 +159,7 @@ pub fn get(url: &str, max: u64, timeout_s: u32, accept: &str) -> Result<Vec<u8>,
             ])
             .args(["-w", "%{stderr}%{http_code} %{redirect_url}", "--url", &url])
             .env_clear()
+            .envs(crate::platform::essential_env())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

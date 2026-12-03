@@ -4,6 +4,7 @@ use crate::device::detect::discover as discover_vivlio;
 use crate::device::transfer::{self, ConflictPolicy, FileStatus, ItemKind, TransferItem};
 use crate::journal::{self, Detail, Status};
 use crate::library::catalog::{BookCopy, CatalogItem, LibraryCatalog, SourceKind};
+use crate::platform::Canonical;
 use serde::Deserialize;
 use serde_json::json;
 use std::path::{Component, Path, PathBuf};
@@ -57,8 +58,8 @@ fn resolve_in_root(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     {
         return Err(refuse());
     }
-    let file = root.join(relative).canonicalize().map_err(|_| refuse())?;
-    let root = root.canonicalize().map_err(|_| refuse())?;
+    let file = root.join(relative).canonical().map_err(|_| refuse())?;
+    let root = root.canonical().map_err(|_| refuse())?;
     (file.starts_with(&root) && file.is_file())
         .then_some(file)
         .ok_or_else(refuse)

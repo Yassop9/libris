@@ -1,4 +1,5 @@
 use super::{LibraryRoot, RootKind};
+use crate::platform::Canonical;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -7,7 +8,7 @@ pub fn add_external_root(
     path: &Path,
     protected_paths: &[PathBuf],
 ) -> io::Result<LibraryRoot> {
-    let path = path.canonicalize()?;
+    let path = path.canonical()?;
     if !path.is_dir() {
         return Err(invalid("Le chemin choisi n’est pas un dossier."));
     }
@@ -15,7 +16,7 @@ pub fn add_external_root(
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
-        .and_then(|path| path.canonicalize().ok());
+        .and_then(|path| path.canonical().ok());
     if path.parent().is_none()
         || path == Path::new("/Volumes")
         || home.as_ref().is_some_and(|home| path == *home)
@@ -27,9 +28,7 @@ pub fn add_external_root(
         .iter()
         .chain(roots.iter().map(|root| &root.path))
     {
-        let protected = protected
-            .canonicalize()
-            .unwrap_or_else(|_| protected.clone());
+        let protected = protected.canonical().unwrap_or_else(|_| protected.clone());
         if overlaps(&path, &protected) {
             return Err(invalid(
                 "Ce dossier chevauche une source déjà configurée ou la liseuse.",
@@ -89,7 +88,10 @@ mod tests {
 
         let mut roots: Vec<LibraryRoot> = Vec::new();
         let added = add_external_root(&mut roots, &books, std::slice::from_ref(&vivlio)).unwrap();
-        assert_eq!(added.path, books.canonicalize().unwrap());
+        assert_eq!(
+            added.path,
+            crate::platform::Canonical::canonical(&books).unwrap()
+        );
         assert_eq!(roots.len(), 1);
         assert!(add_external_root(&mut roots, &books, std::slice::from_ref(&vivlio)).is_err());
         assert!(add_external_root(&mut roots, &vivlio.join("Livres"), &[vivlio]).is_err());

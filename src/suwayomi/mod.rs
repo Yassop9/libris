@@ -17,7 +17,6 @@ pub use import::{import_chapters, new_chapters, ChapterKey, ImportStatus};
 pub use scan::{scan_downloads, DiskChapter};
 
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:4567";
-const CURL: &str = "/usr/bin/curl";
 
 /// Accepts only `http://127.0.0.1|localhost|[::1][:port]` and returns it without trailing slash.
 pub fn validate_base_url(url: &str) -> Result<String, String> {
@@ -44,7 +43,7 @@ pub fn validate_base_url(url: &str) -> Result<String, String> {
 fn graphql(base_url: &str, query: &str) -> Result<String, String> {
     let base = validate_base_url(base_url)?;
     let body = serde_json::json!({ "query": query, "variables": {} }).to_string();
-    let mut child = Command::new(CURL)
+    let mut child = Command::new(crate::platform::curl())
         .args([
             "-sS",
             "--max-time",
@@ -60,7 +59,7 @@ fn graphql(base_url: &str, query: &str) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "curl est introuvable sur ce Mac.".to_string())?;
+        .map_err(|_| "curl est introuvable sur cet ordinateur.".to_string())?;
     child
         .stdin
         .take()

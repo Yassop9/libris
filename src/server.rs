@@ -1,4 +1,5 @@
 use crate::api;
+use crate::platform::Canonical;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -161,9 +162,9 @@ fn resolve_file(root: &Path, request_url: &str) -> Option<PathBuf> {
         return None;
     }
 
-    let root = root.canonicalize().ok()?;
+    let root = root.canonical().ok()?;
     let relative_path = if path.is_empty() { "index.html" } else { path };
-    let file = root.join(relative_path).canonicalize().ok()?;
+    let file = root.join(relative_path).canonical().ok()?;
 
     (file.starts_with(&root) && file.is_file()).then_some(file)
 }

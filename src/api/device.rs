@@ -1,6 +1,7 @@
 use crate::config::AppConfig;
 use crate::device::detect::{is_vivlio_root, status as device_status};
 use crate::platform;
+use crate::platform::Canonical;
 use serde_json::json;
 use tiny_http::{Method, Request};
 
@@ -30,7 +31,7 @@ fn select_device() -> Result<serde_json::Value, String> {
         return Err("Ce dossier ne ressemble pas à une Vivlio : les dossiers Livres et applications/koreader sont requis.".into());
     }
     let mut config = AppConfig::load().map_err(|error| error.to_string())?;
-    config.vivlio_path = Some(path.canonicalize().map_err(|error| error.to_string())?);
+    config.vivlio_path = Some(path.canonical().map_err(|error| error.to_string())?);
     config.save().map_err(|error| error.to_string())?;
     Ok(json!(device_status(config.vivlio_path.as_deref())))
 }

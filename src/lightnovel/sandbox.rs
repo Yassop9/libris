@@ -1,6 +1,7 @@
 //! Runs the Node engine under macOS `sandbox-exec`.
 
 use super::LnError;
+use crate::platform::Canonical;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -43,7 +44,7 @@ pub fn find_node() -> Option<PathBuf> {
     }
     c.into_iter()
         .find(|p| p.is_file())
-        .and_then(|p| p.canonicalize().ok())
+        .and_then(|p| p.canonical().ok())
 }
 
 /// Everything needed before the first run, with a French error for each missing piece.
@@ -118,7 +119,7 @@ pub fn run(
 ) -> Result<String, LnError> {
     std::fs::create_dir_all(work_dir)
         .map_err(|e| LnError::Io(format!("Dossier de travail inaccessible : {e}")))?;
-    let canon = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let canon = |p: &Path| p.canonical().unwrap_or_else(|_| p.to_path_buf());
     let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/var/empty".into()));
     let prefix = node.parent().and_then(Path::parent).unwrap_or(node);
     let prof = profile(
@@ -248,7 +249,7 @@ mod tests {
             return;
         }
         let base = std::env::temp_dir()
-            .canonicalize()
+            .canonical()
             .unwrap()
             .join(format!("libris-ln-sbx-{}", std::process::id()));
         let (home, work, elsewhere) = (

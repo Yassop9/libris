@@ -1,3 +1,4 @@
+use crate::platform::Canonical;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -35,7 +36,7 @@ pub struct ScanResult {
 }
 
 pub fn scan_directory(root: &Path) -> io::Result<ScanResult> {
-    let root = root.canonicalize()?;
+    let root = root.canonical()?;
     if !root.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::NotADirectory,
@@ -55,7 +56,7 @@ pub fn scan_directory(root: &Path) -> io::Result<ScanResult> {
 }
 
 fn visit(root: &Path, directory: &Path, result: &mut ScanResult, visited: &mut HashSet<PathBuf>) {
-    let canonical = match directory.canonicalize() {
+    let canonical = match directory.canonical() {
         Ok(path) => path,
         Err(error) => {
             result.issues.push(issue(root, directory, error));
