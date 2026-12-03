@@ -39,10 +39,13 @@ Libris ne lit pas de fichier `.env` : ce sont de simples variables du processus.
 | `LIBRIS_DATA_DIR` | Dossier de données (contient `config.json`, etc.) à la place du dossier par défaut. |
 | `LIBRIS_LNREADER_DIR` | Dossier du moteur LNReader (par défaut `tools/lnreader`). |
 | `LIBRIS_NODE` | Chemin de l’exécutable Node.js utilisé pour les light novels. |
+| `LIBRIS_UI_DIR` | Dossier de l’interface (`ui/`) ; sinon à côté de l’exécutable, dans le bundle macOS, puis dans les sources en debug. |
+| `LIBRIS_NO_BROWSER` | `1` : n’ouvre pas le navigateur au démarrage (comme `--no-browser`). |
+| `GV_MANGAS` | Dossier de l’ancien Gestionnaire Vivlio dont `.cache/tachimanga.json` est importé une fois (par défaut `~/Mangas`). |
 | `LIBRIS_ROOTS` | Utilisée par des tests de rapatriement (`src/device/retrieve.rs`). |
-| `LIBRIS_VIVLIO_PATH`, `LIBRIS_LN_LIVE` | Tests ignorés (liseuse réelle, plugin en ligne). |
+| `LIBRIS_VIVLIO_PATH`, `LIBRIS_LN_LIVE`, `LIBRIS_LEGACY_CACHE` | Tests ignorés (liseuse réelle, plugin en ligne, cache de l’ancienne application). |
 
-Le port (`127.0.0.1:8766`) et le dossier `ui` sont fixés dans le code (`src/server.rs`).
+Le port (`127.0.0.1:8766`) est fixé dans le code (`src/server.rs`) ; le dossier `ui` est trouvé par `src/resources.rs`.
 
 ## Architecture
 

@@ -24,7 +24,7 @@ Pour les personnes qui possèdent une liseuse Vivlio (ou toute liseuse sous KORe
 | Sujet | État |
 |---|---|
 | macOS | Plateforme principale. |
-| Windows | Détection de la liseuse (lettres D: à Z:) et dossier de données pris en charge. Light novels indisponibles (ils exigent `sandbox-exec` de macOS). Les connecteurs utilisent le `curl.exe` fourni avec Windows 10 (1803) et suivants. |
+| Windows | Détection de la liseuse (lettres D: à Z:) et dossier de données pris en charge. Light novels indisponibles (ils exigent `sandbox-exec` de macOS). Les connecteurs utilisent le `curl.exe` fourni avec Windows 10 (1803) et suivants. Essayé dans une machine virtuelle Windows 11 (ARM64, binaire x64 émulé) : lancement, interface, connecteurs ; l’installeur n’a pas encore été essayé. |
 | Linux | Non pris en charge (pas de détection de liseuse ni de sélecteur de dossier). |
 | Suwayomi | Pensé pour macOS (dossier de données par défaut de Suwayomi). |
 | Binaires | Non signés : voir [docs/SIGNATURE.md](docs/SIGNATURE.md) et [docs/DEPANNAGE.md](docs/DEPANNAGE.md). |
