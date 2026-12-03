@@ -16,7 +16,12 @@ pub struct InstalledPlugin {
 pub fn list_plugins(koreader_root: &Path) -> io::Result<Vec<InstalledPlugin>> {
     let plugin_dir = koreader_root.join("plugins");
     let disabled = disabled_plugins(&koreader_root.join("settings.reader.lua"))?;
-    let mut plugins = fs::read_dir(plugin_dir)?
+    // A KOReader that never had an extension installed has no `plugins` folder yet.
+    let entries = match fs::read_dir(plugin_dir) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        other => other?,
+    };
+    let mut plugins = entries
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let path = entry.path();
@@ -214,6 +219,14 @@ fn lua_description(source: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{list_plugins, lua_description, set_enabled};
+
+    #[test]
+    fn koreader_without_plugins_folder_lists_nothing() {
+        let dir = std::env::temp_dir().join(format!("libris-no-plugins-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(list_plugins(&dir).unwrap().is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn reads_version_and_descriptions() {

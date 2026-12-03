@@ -2,6 +2,7 @@
 use crate::config::AppConfig;
 use crate::device::detect::discover as discover_vivlio;
 use crate::device::retrieve::{self, mac_index, Decision, Status as BookStatus};
+use crate::library::catalog::SourceKind;
 use crate::library::scanner::scan_directory;
 use serde::Deserialize;
 use serde_json::json;
@@ -38,13 +39,32 @@ fn books() -> super::ApiResult {
         .map(|r| r.path.clone())
         .collect();
     let index = mac_index(&roots);
+    // Libris renames books it sends (« Série - T002.cbz »): the catalog's cached content ids
+    // still recognise them, without hashing the slow USB reader again.
+    let catalog = super::library::locked_catalog(&config, livres.parent());
+    let copies = || catalog.items.iter().flat_map(|item| &item.copies);
+    let on_mac: std::collections::HashSet<&str> = copies()
+        .filter(|c| c.source_kind != SourceKind::Vivlio)
+        .map(|c| c.content_id.as_str())
+        .collect();
+    let reader_ids: std::collections::HashMap<&std::path::Path, &str> = copies()
+        .filter(|c| c.source_kind == SourceKind::Vivlio)
+        .map(|c| (c.relative_path.as_path(), c.content_id.as_str()))
+        .collect();
     let scan = scan_directory(&livres).map_err(|e| e.to_string())?;
     let books: Vec<_> = scan
         .files
         .iter()
         .map(|file| {
-            let status = retrieve::classify(&livres.join(&file.relative_path), &index, false)
-                .map_or(BookStatus::Absent, |(status, _)| status);
+            let by_content = reader_ids
+                .get(file.relative_path.as_path())
+                .is_some_and(|id| on_mac.contains(id));
+            let status = if by_content {
+                BookStatus::Present
+            } else {
+                retrieve::classify(&livres.join(&file.relative_path), &index, false)
+                    .map_or(BookStatus::Absent, |(status, _)| status)
+            };
             json!({
                 "path": file.relative_path,
                 "title": file.title,
