@@ -18,6 +18,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Envoi sur la Vivlio : un chapitre (`One Piece - Chapitre 1201.cbz`) garde son nom sur la liseuse ; il arrivait en `One Piece - T1201.cbz`, comme un tome 1201.
+- Suwayomi : un dossier qui n’a pas la structure de Suwayomi (sous-dossier `mangas`), comme Téléchargements, est refusé au lieu d’être lu comme une liste de mangas ; ses sous-dossiers (installeurs, vidéos…) pouvaient être importés dans la bibliothèque. Un import qui échoue ne laisse plus de dossier de série vide.
 - Bibliothèque dont un dossier est un lien vers un autre disque (par exemple `~/Mangas/Bibliotheque` vers un SSD) : « Lire », l’envoi sur la Vivlio, l’optimisation EPUB et « Ranger dans ma bibliothèque » refusaient ses fichiers (« Chemin refusé »). Les liens de dossier sont suivis comme lors de la lecture du catalogue ; un lien vers un fichier et `..` restent refusés.
 - Suwayomi : les tomes téléchargés (« Volume 1 ») sont reconnus comme des tomes. Ils étaient comparés à des chapitres et proposés à l’import alors que `Série - T001` était déjà dans la bibliothèque ; importés, ils s’appellent `Série - T001.cbz`, comme dans le Gestionnaire. « Vol.3 Chapter 25 » reste un chapitre.
 - Paramètres : « Ajouter un dossier » bloquait Libris (verrou des réglages pris deux fois). Le dossier n’était pas ajouté et Libris refusait ensuite de quitter (« Une opération est en cours »).

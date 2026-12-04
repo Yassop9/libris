@@ -177,6 +177,7 @@ fn import_one(chapter: &DiskChapter, dir: &Path) -> ImportEntry {
 }
 
 fn copy_verified(chapter: &DiskChapter, dir: &Path) -> Result<(ImportStatus, PathBuf), String> {
+    let created = !dir.exists();
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let name = chapter_file_name(
         &chapter.series,
@@ -191,6 +192,9 @@ fn copy_verified(chapter: &DiskChapter, dir: &Path) -> Result<(ImportStatus, Pat
         Ok((ImportStatus::Imported | ImportStatus::Renamed, _))
     ) {
         let _ = fs::remove_file(&part);
+        if created {
+            let _ = fs::remove_dir(dir); // only if still empty: never leave a stray series folder
+        }
     }
     result.map_err(|e| e.to_string())
 }

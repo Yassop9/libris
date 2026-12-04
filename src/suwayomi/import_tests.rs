@@ -158,3 +158,24 @@ fn new_chapters_filters_by_series_and_number() {
         .collect();
     assert_eq!(names, ["Kingdom 012.5", "Other 012"]);
 }
+
+#[test]
+fn any_other_folder_is_refused_and_a_failed_import_leaves_no_folder() {
+    let root = temp("guard");
+    // A Downloads folder: installers, videos… never read as mangas.
+    fs::create_dir_all(root.join("Downloads/Jeux/Un jeu/Patches")).unwrap();
+    assert!(scan_downloads(&root.join("Downloads"))
+        .unwrap_err()
+        .contains("mangas"));
+    // Picking the `mangas` folder itself still works.
+    write_cbz(&root.join("dl/mangas/Src/Kingdom/Chapter 12.cbz"), None);
+    assert_eq!(scan_downloads(&root.join("dl/mangas")).unwrap().len(), 1);
+    // A chapter folder without images fails without creating the series folder.
+    fs::create_dir_all(root.join("dl/mangas/Src/Vide/Chapitre 1")).unwrap();
+    let lib = root.join("lib");
+    fs::create_dir_all(&lib).unwrap();
+    let report = import_chapters(&root.join("dl"), &lib, &["Src/Vide/Chapitre 1".into()]);
+    assert_eq!(report.entries[0].status, ImportStatus::Failed);
+    assert!(!lib.join("Vide").exists());
+    let _ = fs::remove_dir_all(root);
+}

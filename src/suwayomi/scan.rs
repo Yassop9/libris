@@ -46,17 +46,27 @@ impl DiskChapter {
 }
 
 pub fn scan_downloads(downloads_dir: &Path) -> Result<Vec<DiskChapter>, String> {
-    let root = if downloads_dir.join("mangas").is_dir() {
-        downloads_dir.join("mangas")
-    } else {
-        downloads_dir.to_path_buf()
-    };
-    if !root.is_dir() {
+    if !downloads_dir.is_dir() {
         return Err(format!(
             "Dossier de téléchargements introuvable : {}",
             downloads_dir.display()
         ));
     }
+    // Only Suwayomi's layout (`<dossier>/mangas/<Source>/<Série>/<Chapitre>`): any other folder
+    // (e.g. the computer's Downloads) would be read as mangas and its subfolders imported.
+    let root = if downloads_dir.join("mangas").is_dir() {
+        downloads_dir.join("mangas")
+    } else if downloads_dir
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("mangas"))
+    {
+        downloads_dir.to_path_buf()
+    } else {
+        return Err(format!(
+            "{} n’est pas un dossier de téléchargements Suwayomi : il doit contenir un dossier « mangas ».",
+            downloads_dir.display()
+        ));
+    };
     let mut out = Vec::new();
     for (source, source_path) in visible_children(&root)
         .into_iter()

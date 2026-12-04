@@ -133,11 +133,20 @@ fn volume_text(number: f64) -> String {
 }
 
 fn transfer_item(item: &CatalogItem, copy: &BookCopy, source: PathBuf) -> TransferItem {
-    let volume = copy.volume_number.map(volume_text);
     let stem = copy
         .relative_path
         .file_stem()
         .map_or_else(|| item.title.clone(), |s| s.to_string_lossy().into_owned());
+    // "Série - Chapitre 1201" keeps its name: its number is a chapter, not volume 1201.
+    let chapter = copy
+        .relative_path
+        .file_name()
+        .and_then(|n| crate::suwayomi::ChapterKey::from_file_name(&n.to_string_lossy()))
+        .filter(|key| !key.volume);
+    let volume = copy
+        .volume_number
+        .filter(|_| chapter.is_none())
+        .map(volume_text);
     TransferItem {
         source,
         kind: if item.content_kind == "manga" {
@@ -148,6 +157,7 @@ fn transfer_item(item: &CatalogItem, copy: &BookCopy, source: PathBuf) -> Transf
         series: item
             .series
             .clone()
+            .or_else(|| chapter.map(|key| key.series))
             .or_else(|| volume.is_some().then(|| item.title.clone())),
         title: if volume.is_some() {
             item.title.clone()
@@ -936,6 +946,28 @@ mod tests {
         );
         let t = transfer_item(&item("book", None), &copy(None, "d/Solo.epub"), "/x".into());
         assert_eq!((t.series, t.volume, t.title.as_str()), (None, None, "Solo"));
+        // A chapter keeps "Chapitre" on the reader: chapter 1201 is not volume 1201.
+        let t = transfer_item(
+            &item("manga", None),
+            &copy(
+                Some(1201.0),
+                "Bibliotheque/One Piece/One Piece - Chapitre 1201.cbz",
+            ),
+            "/x/c.cbz".into(),
+        );
+        assert_eq!(
+            crate::device::transfer::naming::dest_relative(&t),
+            PathBuf::from("Livres/Mangas/One Piece/One Piece - Chapitre 1201.cbz")
+        );
+        let t = transfer_item(
+            &item("manga", None),
+            &copy(Some(3.0), "B/B - T003.cbz"),
+            "/x/b.cbz".into(),
+        );
+        assert_eq!(
+            crate::device::transfer::naming::dest_relative(&t),
+            PathBuf::from("Livres/Mangas/Berserk/Berserk - T003.cbz")
+        );
     }
 
     #[test]
