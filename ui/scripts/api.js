@@ -51,8 +51,30 @@ export function loadCatalog({ force = false } = {}) {
       return catalog;
     });
     catalogRequest.catch(() => (catalogRequest = null));
+    followCatalogBuild(catalogRequest);
   }
   return catalogRequest;
+}
+
+/** While the catalog builds, the "Lecture du catalogue…" placeholders say which folder and how far. */
+async function followCatalogBuild(request) {
+  let pending = true;
+  request.finally(() => (pending = false)).catch(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  while (pending) {
+    try {
+      const state = await apiGet("/api/library/catalog/progress");
+      if (pending && state.building) {
+        const text = state.total
+          ? `Lecture du catalogue… ${state.source} : ${state.done.toLocaleString("fr-FR")} fichiers sur ${state.total.toLocaleString("fr-FR")}`
+          : `Lecture du catalogue… ${state.source === "comparaison des fichiers" ? "comparaison des fichiers" : `inventaire de ${state.source}`}`;
+        document.querySelectorAll("[data-catalog-loading]").forEach((element) => { element.textContent = text; });
+      }
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
 }
 
 export function formatSize(bytes) {

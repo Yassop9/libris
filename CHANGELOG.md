@@ -16,6 +16,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Liseuse qui ne répond plus (débranchée sans éjection, coupure USB) : Libris ne reste plus bloqué. La recherche de la liseuse abandonne au bout de 5 s, la bibliothèque du Mac s’affiche quand même et la barre latérale indique « Vivlio ne répond pas » avec la marche à suivre.
+- Lecture du catalogue : les messages « Lecture du catalogue… » indiquent le dossier lu et l’avancement (« Mangas : 325 fichiers sur 1 440 », puis « comparaison des fichiers ») ; l’état de la liseuse s’affiche sans attendre la fin.
 - Anna’s Archive : le favori « Vers Libris » ouvrait une page introuvable et n’importait rien.
 - Tests Yarashii : les deux pages complètes du site (156 Ko) sont remplacées par des pages synthétiques de même structure (10 Ko), sans contenu copié ; les tests vérifient en plus l’exclusion des doublons, des autres catégories et des liens non HTTPS, et le tri des volumes.
 

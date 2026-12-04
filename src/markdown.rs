@@ -355,6 +355,10 @@ mod tests {
     fn every_shipped_doc_renders() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs");
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            // docs/ also holds the README screenshots (docs/images).
+            if entry.path().extension().is_none_or(|ext| ext != "md") {
+                continue;
+            }
             let text = std::fs::read_to_string(entry.path()).unwrap();
             assert!(!render(&text).contains("<script"));
         }

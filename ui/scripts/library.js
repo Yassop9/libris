@@ -66,7 +66,7 @@ export async function initializeLibrary() {
     const savePrefs = () => { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); localStorage.setItem("libris-library-view", prefs.view); };
 
     status.innerHTML = sources.length ? sources.map((source) =>
-      `<div class="library-source-state"><span class="status-dot ${source.available ? "online" : "muted"}"></span><span><strong>${escapeHtml(source.name)}</strong><small>${source.available ? `${source.issue_count ? `${source.issue_count} problème(s) · ` : ""}Source disponible` : "Dossier indisponible"}</small></span></div>`,
+      `<div class="library-source-state"><span class="status-dot ${source.available ? "online" : "muted"}"></span><span><strong>${escapeHtml(source.name)}</strong><small>${source.available ? `${source.issue_count ? `${source.issue_count} problème(s) · ` : ""}Source disponible` : escapeHtml(source.source_id === "vivlio-unresponsive" ? source.issues[0].message : "Dossier indisponible")}</small></span></div>`,
     ).join("") : `<div class="empty-state"><strong>Aucun dossier de livres</strong><p>Ajoute un dossier ou branche ta Vivlio pour remplir la bibliothèque.</p><a class="button button-primary" href="#settings" data-page="settings">Ajouter un dossier</a></div>`;
 
     const shelfSelect = root.querySelector("[data-library-shelf]");

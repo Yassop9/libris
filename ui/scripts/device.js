@@ -4,22 +4,29 @@ import { renderRakuyomi } from "./rakuyomi.js";
 import { mountRetrieve } from "./device-retrieve.js";
 import { mountDeviceTools } from "./device-tools.js";
 
+/** Shown when a mounted volume stopped answering (the server gave up after a few seconds). */
+export const UNRESPONSIVE = "La Vivlio (ou un disque branché) ne répond pas. Éjecte-la dans le Finder ; si l’éjection reste bloquée, débranche-la puis rebranche-la, attends qu’elle réapparaisse et clique Actualiser.";
+
 export async function refreshDeviceSummary() {
   const label = document.querySelector("#vivlio-status-label");
   if (!label) return;
   const dot = document.querySelector("#vivlio-status-dot");
   const volume = document.querySelector("#vivlio-volume-label");
   const disks = document.querySelector("#sidebar-disks");
-  const [device, storage] = await Promise.allSettled([apiGet("/api/device"), apiGet("/api/library/storage")]);
+  // The reader state shows as soon as it is known; disk space can wait for a long catalog build.
+  const storageRequest = apiGet("/api/library/storage");
+  const [device] = await Promise.allSettled([apiGet("/api/device")]);
   if (device.status === "fulfilled") {
     const connected = device.value.connected;
-    label.textContent = connected ? "Vivlio branchée" : "Vivlio débranchée";
+    label.textContent = connected ? "Vivlio branchée" : device.value.unresponsive ? "Vivlio ne répond pas" : "Vivlio débranchée";
+    label.title = !connected && device.value.unresponsive ? UNRESPONSIVE : "";
     dot?.classList.toggle("online", connected);
     dot?.classList.toggle("muted", !connected);
     volume.textContent = connected ? device.value.name || "USB" : "";
   } else {
     label.textContent = "État de la liseuse indisponible";
   }
+  const [storage] = await Promise.allSettled([storageRequest]);
   disks.innerHTML = storage.status === "fulfilled" && storage.value.disks.length
     ? storage.value.disks.map(diskRow).join("")
     : `<li class="disk-empty">${storage.status === "fulfilled" ? "Aucun disque à afficher" : "Espace disque indisponible"}</li>`;
@@ -95,6 +102,8 @@ export async function initializeDevicePage() {
     if (device.connected) {
       const used = device.total_bytes && device.free_bytes != null ? Math.max(0, 100 - (device.free_bytes / device.total_bytes) * 100) : 0;
       overview.innerHTML = `<div class="device-copy"><div class="device-status"><span class="status-dot online"></span> Connectée</div><h2>${escapeHtml(device.name || "Vivlio")}</h2><p>${files.length.toLocaleString("fr-FR")} livres dans Livres/</p></div><div class="device-space"><strong>${device.free_bytes == null ? "—" : formatSize(device.free_bytes)}</strong><span>libres${device.total_bytes == null ? "" : ` sur ${formatSize(device.total_bytes)}`}</span><div class="storage-track" role="img" aria-label="${Math.round(used)} % utilisés"><span style="width:${used}%"></span></div></div>`;
+    } else if (device.unresponsive) {
+      overview.innerHTML = `<div class="empty-state"><strong>La liseuse ne répond pas</strong><p>${escapeHtml(UNRESPONSIVE)}</p></div>`;
     } else {
       overview.innerHTML = `<div class="empty-state"><strong>Vivlio non détectée</strong><p>Branche-la en USB ou choisis son dossier dans Paramètres.</p><a class="text-link" href="#settings" data-page="settings">Ouvrir les paramètres</a></div>`;
     }

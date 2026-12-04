@@ -109,6 +109,18 @@ pub struct BookCopy {
 }
 
 /// Builds the public catalog from configured folders and an optional Vivlio mount.
+/// Where the running catalog build is, for the "Lecture du catalogue…" messages: source name, files
+/// done, files found (0 while the folder is still being listed). `None` when no build runs.
+static PROGRESS: std::sync::Mutex<Option<(String, usize, usize)>> = std::sync::Mutex::new(None);
+
+pub fn progress() -> Option<(String, usize, usize)> {
+    PROGRESS.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+fn set_progress(value: Option<(String, usize, usize)>) {
+    *PROGRESS.lock().unwrap_or_else(|p| p.into_inner()) = value;
+}
+
 pub fn build(config: &AppConfig, vivlio: Option<&Path>) -> LibraryCatalog {
     build_with(config, vivlio, &super::overrides::load())
 }
@@ -150,6 +162,7 @@ pub fn build_with(
     });
 
     for source in configured.chain(vivlio) {
+        set_progress(Some((source.name.clone(), 0, 0)));
         let scan = match scan_directory(&source.scan_root) {
             Ok(scan) => scan,
             Err(error) => {
@@ -174,7 +187,11 @@ pub fn build_with(
             .canonical()
             .unwrap_or(source.scan_root.clone());
         let mut issues = scan.issues;
-        for file in scan.files {
+        let total = scan.files.len();
+        for (done, file) in scan.files.into_iter().enumerate() {
+            if done % 25 == 0 {
+                set_progress(Some((source.name.clone(), done, total)));
+            }
             let cache_key = format!("{}\0{}", source.id, file.relative_path.to_string_lossy());
             let cached = cached_books
                 .get(&cache_key)
@@ -200,6 +217,7 @@ pub fn build_with(
         });
     }
 
+    set_progress(Some(("comparaison des fichiers".to_owned(), 0, 0)));
     let mut quick_groups: HashMap<String, Vec<usize>> = HashMap::new();
     for (index, book) in books.iter().enumerate() {
         quick_groups
@@ -281,5 +299,6 @@ pub fn build_with(
             })
         });
     }
+    set_progress(None);
     LibraryCatalog { sources, items }
 }

@@ -17,6 +17,14 @@ pub(super) fn route(
     Some(match (method, path) {
         (Method::Get, "/api/library/roots") => list_roots(),
         (Method::Get, "/api/library/catalog") => catalog(),
+        (Method::Get, "/api/library/catalog/progress") => {
+            Ok(match crate::library::catalog::progress() {
+                Some((source, done, total)) => {
+                    json!({"building": true, "source": source, "done": done, "total": total})
+                }
+                None => json!({"building": false}),
+            })
+        }
         (Method::Get, "/api/library") => scan_roots(),
         (Method::Post, "/api/library/roots") => super::read_body(request).and_then(add_root),
         (Method::Post, "/api/library/roots/select") => select_root(),
@@ -77,7 +85,16 @@ fn scan_roots() -> Result<serde_json::Value, String> {
 fn catalog() -> Result<serde_json::Value, String> {
     let config = AppConfig::load().map_err(|error| error.to_string())?;
     let vivlio = discover_vivlio(config.vivlio_path.as_deref());
-    Ok(json!(locked_catalog(&config, vivlio.as_deref())))
+    let mut catalog = json!(locked_catalog(&config, vivlio.as_deref()));
+    // The library still shows what is on the Mac; the reader slot says why it is missing.
+    if vivlio.is_none() && crate::device::detect::unresponsive() {
+        if let Some(sources) = catalog["sources"].as_array_mut() {
+            sources.push(json!({"source_id": "vivlio-unresponsive", "name": "Vivlio", "source_kind": "vivlio",
+                "available": false, "issue_count": 1,
+                "issues": [{"relative_path": "", "message": "La liseuse ne répond pas : éjecte-la ou débranche-la puis rebranche-la."}]}));
+        }
+    }
+    Ok(catalog)
 }
 
 pub(super) fn locked_catalog(
