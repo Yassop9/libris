@@ -322,7 +322,7 @@ fn add_root(body: String) -> Result<serde_json::Value, String> {
 }
 
 fn select_root() -> Result<serde_json::Value, String> {
-    let _config = super::config_lock();
+    // No config lock here: `add_root` takes it, and the lock is not reentrant (it froze Libris).
     let Some(path) = platform::choose_folder().map_err(|error| error.to_string())? else {
         return Ok(json!({"cancelled":true}));
     };

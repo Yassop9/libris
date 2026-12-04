@@ -50,7 +50,9 @@ fn storage_report() -> super::ApiResult {
     let mut places: Vec<_> = config
         .library_roots
         .iter()
-        .map(|r| (r.name.clone(), r.path.clone()))
+        .flat_map(|r| {
+            std::iter::once((r.name.clone(), r.path.clone())).chain(storage::linked_places(&r.path))
+        })
         .collect();
     if let Some(path) = &vivlio {
         places.push(("Vivlio".to_owned(), path.clone()));

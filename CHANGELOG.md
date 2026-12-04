@@ -18,6 +18,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Paramètres : « Ajouter un dossier » bloquait Libris (verrou des réglages pris deux fois). Le dossier n’était pas ajouté et Libris refusait ensuite de quitter (« Une opération est en cours »).
+- Espace disque : un disque atteint par un lien depuis un dossier de la bibliothèque (par exemple `~/Mangas/Bibliotheque` vers un SSD) apparaît avec son nom et sa place libre.
 - Suwayomi : Libris lit le dossier de téléchargements dans la configuration de Suwayomi au lieu d’un dossier choisi à part, et démarre Suwayomi sur le profil utilisé en dernier (celui du Gestionnaire, `~/Mangas/Suwayomi/data`, ou le profil standard) au lieu d’en créer un vide. Un chapitre téléchargé pouvait atterrir dans un autre dossier que celui surveillé par Libris, et rester introuvable.
 - Import Suwayomi : chaque chapitre va dans le dossier que sa série occupe déjà (par exemple `Bibliotheque/One Piece`), et une nouvelle série à côté des autres mangas, au lieu d’un dossier créé à la racine. Nom comme dans le Gestionnaire : `Série - Chapitre 012.cbz`.
 - Liseuse qui ne répond plus (débranchée sans éjection, coupure USB) : Libris ne reste plus bloqué. La recherche de la liseuse abandonne au bout de 5 s, la bibliothèque du Mac s’affiche quand même et la barre latérale indique « Vivlio ne répond pas » avec la marche à suivre.

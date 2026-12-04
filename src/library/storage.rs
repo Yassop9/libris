@@ -37,6 +37,31 @@ pub fn disks(places: &[(String, PathBuf)]) -> Vec<DiskUsage> {
     out
 }
 
+/// Folders linked from inside a library folder (e.g. `~/Mangas/Bibliotheque -> /Volumes/SSD/Mangas`):
+/// their disk holds books too. Named after the volume when the link leads to `/Volumes/<name>`.
+pub fn linked_places(root: &std::path::Path) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_symlink()))
+        .filter_map(|e| {
+            let target = std::fs::canonicalize(e.path())
+                .ok()
+                .filter(|t| t.is_dir())?;
+            let mut parts = target.components().skip(1);
+            let volume = match (parts.next(), parts.next()) {
+                (Some(first), Some(name)) if first.as_os_str() == "Volumes" => {
+                    name.as_os_str().to_string_lossy().into_owned()
+                }
+                _ => e.file_name().to_string_lossy().into_owned(),
+            };
+            Some((volume, target))
+        })
+        .collect()
+}
+
 /// Identifies the volume holding `path`: the device number on Unix, the drive root on Windows.
 #[cfg(unix)]
 fn disk_id(path: &std::path::Path) -> Option<String> {
@@ -116,6 +141,26 @@ mod tests {
             found[0].total_bytes - found[0].free_bytes
         );
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_to_other_folders_are_followed() {
+        let dir = crate::store::test_dir("storage-links");
+        let target = dir.join("ailleurs");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::create_dir_all(dir.join("root/Normal")).unwrap();
+        std::os::unix::fs::symlink(&target, dir.join("root/Bibliotheque")).unwrap();
+        let places = linked_places(&dir.join("root"));
+        assert_eq!(
+            places,
+            [(
+                "Bibliotheque".to_string(),
+                std::fs::canonicalize(&target).unwrap()
+            )]
+        );
+        assert!(linked_places(&dir.join("absent")).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
