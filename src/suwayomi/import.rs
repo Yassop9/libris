@@ -252,6 +252,8 @@ fn build_cbz(folder: &Path, out: &Path) -> io::Result<usize> {
         .flatten()
         .filter(|e| e.path().is_file())
         .map(|e| e.file_name().to_string_lossy().into_owned())
+        // `._001.webp` (macOS metadata on SSDs and USB keys) is not a page: readers show it blank.
+        .filter(|n| !n.starts_with('.'))
         .filter(|n| {
             n.rsplit_once('.')
                 .is_some_and(|(_, x)| IMAGE_EXTENSIONS.contains(&x.to_lowercase().as_str()))

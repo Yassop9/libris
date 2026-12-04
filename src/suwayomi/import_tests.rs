@@ -82,7 +82,7 @@ fn folder_of_images_becomes_stored_cbz_in_natural_order() {
     let root = temp("folder");
     let chap = root.join("dl/mangas/Src/Some: Series/Chapter 7.5");
     fs::create_dir_all(&chap).unwrap();
-    for n in ["10.jpg", "2.jpg", "1.png", "notes.txt"] {
+    for n in ["10.jpg", "2.jpg", "1.png", "notes.txt", "._1.png"] {
         fs::write(chap.join(n), n.as_bytes()).unwrap();
     }
     let lib = root.join("lib");

@@ -18,6 +18,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Import Suwayomi d’un chapitre en images : les fichiers cachés de macOS (`._001.webp`, créés sur les SSD et clés USB) ne sont plus mis dans le CBZ. La liseuse les affichait comme des pages blanches, une sur deux.
 - Envoi sur la Vivlio : un chapitre (`One Piece - Chapitre 1201.cbz`) garde son nom sur la liseuse ; il arrivait en `One Piece - T1201.cbz`, comme un tome 1201.
 - Suwayomi : un dossier qui n’a pas la structure de Suwayomi (sous-dossier `mangas`), comme Téléchargements, est refusé au lieu d’être lu comme une liste de mangas ; ses sous-dossiers (installeurs, vidéos…) pouvaient être importés dans la bibliothèque. Un import qui échoue ne laisse plus de dossier de série vide.
 - Bibliothèque dont un dossier est un lien vers un autre disque (par exemple `~/Mangas/Bibliotheque` vers un SSD) : « Lire », l’envoi sur la Vivlio, l’optimisation EPUB et « Ranger dans ma bibliothèque » refusaient ses fichiers (« Chemin refusé »). Les liens de dossier sont suivis comme lors de la lecture du catalogue ; un lien vers un fichier et `..` restent refusés.
