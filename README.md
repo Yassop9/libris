@@ -1,5 +1,11 @@
 # Libris
 
+> **Local library manager for Vivlio e-readers running KOReader** — books, manga and light novels, organised by series, sent to the reader with verified copies, reading stats included. Runs on your computer only (macOS, Windows). Interface in French.
+
+[Télécharger](https://github.com/Yassop9/libris/releases/latest) · [Installation](docs/INSTALLATION.md) · [Guide](docs/GUIDE.md) · [Captures](#captures)
+
+![Libris : la bibliothèque, avec l’emplacement de chaque série (Mac, Vivlio ou les deux)](docs/images/bibliotheque.png)
+
 Libris est une application locale pour gérer ta bibliothèque personnelle de livres (BD, mangas, romans, PDF) et ta liseuse **Vivlio sous KOReader**. Un petit serveur Rust écoute uniquement sur `127.0.0.1:8766` et sert une interface web (JavaScript sans framework) que tu ouvres dans ton navigateur. Rien n’est hébergé ailleurs : tes données restent sur ta machine.
 
 Licence : [GPL-3.0](LICENSE).
@@ -16,8 +22,8 @@ Pour les personnes qui possèdent une liseuse Vivlio (ou toute liseuse sous KORe
 - **Journal d’activité**, **carnet de lecture** par série, **sauvegardes** (toutes les données, restauration des seuls manquants, copie vers un disque avec la bibliothèque en option).
 - **Optimisation des EPUB** : profils, prévisualisation avant/après, original sauvegardé et restaurable, application à l’envoi.
 - **Lecteur intégré** : CBZ et EPUB (EPUB affiché dans un iframe isolé, scripts désactivés).
-- **Recherche** : Open Library et Project Gutenberg, recherches récentes, connecteurs personnels (API JSON ou OPDS, HTTPS vers sites publics uniquement, téléchargement vérifié et importé), Anna’s Archive en source de référence (import manuel d’une page de résultats enregistrée ; Libris ne contacte jamais ce site).
-- **Light novels** : téléchargement en EPUB via des plugins LNReader exécutés avec Node dans un bac à sable (`sandbox-exec` sur macOS, AppContainer et objet Job sur Windows), sources activables et vérifiables, recherche sur toutes les sources.
+- **Recherche** : Open Library et Project Gutenberg, recherches récentes, connecteurs personnels (API JSON ou OPDS, HTTPS vers sites publics uniquement, téléchargement vérifié et importé), Anna’s Archive en source de référence (la recherche s’ouvre dans ton navigateur, tu colles la page de résultats dans Libris ou tu utilises le favori « Vers Libris » ; Libris ne contacte jamais ce site et n’en télécharge rien).
+- **Light novels** : téléchargement en EPUB via des plugins LNReader exécutés avec Node dans un bac à sable (`sandbox-exec` sur macOS, AppContainer et objet Job sur Windows), sources activables et vérifiables, recherche sur toutes les sources, choix des chapitres par cases, groupes ou plages.
 - **Suwayomi** : démarrage et arrêt du serveur local, dépôts d’extensions, accès local, réseau local ou Tailnet (mot de passe obligatoire hors de l’ordinateur), chapitres téléchargés et import dans la bibliothèque.
 - **Application** : centre d’aide, écran d’accueil, redémarrage, arrêt automatique facultatif, port configurable, vérification manuelle des mises à jour, mode démonstration (`--demo`) et test de fumée (`--smoke-test`).
 
@@ -33,11 +39,17 @@ Pour les personnes qui possèdent une liseuse Vivlio (ou toute liseuse sous KORe
 
 ## Captures
 
-Captures à venir.
+Prises en mode démonstration (`libris --demo`, bibliothèque et liseuse fictives).
+
+| Tableau de bord | Page d’une série |
+|---|---|
+| ![Tableau de bord : reprendre la lecture, séries récentes, dernières lectures](docs/images/accueil.png) | ![Page d’une série : volumes, progression et envoi sur la Vivlio](docs/images/serie.png) |
+| **Ma Vivlio** | |
+| ![Ma Vivlio : espace libre et transferts vérifiés fichier par fichier](docs/images/vivlio.png) | |
 
 ## Installation
 
-Télécharge la dernière version dans les [Releases GitHub](https://github.com/Yassop9/Libris/releases) et suis [docs/INSTALLATION.md](docs/INSTALLATION.md).
+Télécharge la dernière version dans les [Releases GitHub](https://github.com/Yassop9/libris/releases) et suis [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Compiler depuis les sources
 
