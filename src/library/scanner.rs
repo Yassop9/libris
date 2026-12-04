@@ -109,7 +109,7 @@ fn visit(root: &Path, directory: &Path, result: &mut ScanResult, visited: &mut H
         };
         if is_directory {
             let lower = name.to_string_lossy().to_lowercase();
-            if lower.ends_with(".sdr") || lower == "node_modules" {
+            if lower.ends_with(".sdr") || lower == "node_modules" || is_suwayomi_downloads(&path) {
                 continue;
             }
             visit(root, &path, result, visited);
@@ -162,6 +162,12 @@ fn describe_file(root: &Path, path: &Path) -> io::Result<BookFile> {
         modified_unix,
         modified_unix_nanos,
     })
+}
+
+/// Suwayomi's raw downloads (`mangas/` + `thumbnails/`) inside a library are not books of their
+/// own: Libris imports them with proper names, so scanning them too would list every chapter twice.
+fn is_suwayomi_downloads(dir: &Path) -> bool {
+    dir.join("mangas").is_dir() && dir.join("thumbnails").is_dir()
 }
 
 fn is_hidden(name: &OsStr) -> bool {
@@ -267,6 +273,41 @@ mod tests {
         assert_eq!(paths, ["Livre.EPUB", "Roman.txt", "Serie/Chapitre.cbz"]);
         assert_eq!(files.files[2].series, "Serie");
         assert!(files.issues.is_empty());
+    }
+
+    #[test]
+    fn scan_directory_skips_a_suwayomi_downloads_folder_inside_the_library() {
+        let temp = TempDir::new();
+        let raw = temp.0.join("Suwayomi/mangas/Source (FR)/One Piece");
+        fs::create_dir_all(&raw).unwrap();
+        fs::create_dir_all(temp.0.join("Suwayomi/thumbnails")).unwrap();
+        fs::write(raw.join("Chapitre 1.cbz"), b"x").unwrap();
+        fs::create_dir_all(temp.0.join("Mangas/One Piece")).unwrap();
+        fs::write(
+            temp.0.join("Mangas/One Piece/One Piece - Chapitre 001.cbz"),
+            b"x",
+        )
+        .unwrap();
+        let paths: Vec<_> = scan_directory(&temp.0)
+            .unwrap()
+            .files
+            .into_iter()
+            .map(|f| f.relative_path)
+            .collect();
+        assert_eq!(
+            paths,
+            [PathBuf::from(
+                "Mangas/One Piece/One Piece - Chapitre 001.cbz"
+            )]
+        );
+        // The downloads folder chosen as the library itself is still read.
+        assert_eq!(
+            scan_directory(&temp.0.join("Suwayomi"))
+                .unwrap()
+                .files
+                .len(),
+            1
+        );
     }
 
     #[test]

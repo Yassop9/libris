@@ -12,6 +12,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Modifié
 
+- Bibliothèque : un dossier de téléchargements Suwayomi rangé dans la bibliothèque (il contient `mangas/` et `thumbnails/`) n’est plus lu comme des livres. Ses chapitres bruts (« Volume 2.cbz ») n’apparaissent plus en doublon des chapitres importés ; ils restent proposés dans « À importer ».
 - Suwayomi : la page s’ouvre sur « À importer », une grille d’œuvres comme la Bibliothèque, avec la couverture de Suwayomi (ou celle de la bibliothèque). Un clic sur une œuvre montre ses chapitres à cocher ; seuls les chapitres absents de la bibliothèque apparaissent, et ils disparaissent une fois importés.
 - Light novels : une seule case de recherche (dossiers et sources en ligne), au lieu de deux.
 - Anna’s Archive : l’import se fait dans Rechercher, comme dans le Gestionnaire Vivlio. Lancer une recherche ouvre Anna dans le navigateur ; coller la page (⌘V) importe aussitôt les fiches, qui s’affichent avec les résultats.
