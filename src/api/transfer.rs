@@ -11,7 +11,6 @@ use crate::epub::Options;
 use crate::jobs::{self, FileState, Job};
 use crate::journal::{self, Detail, Status};
 use crate::library::catalog::{BookCopy, CatalogItem, LibraryCatalog, SourceKind};
-use crate::platform::Canonical;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::{Component, Path, PathBuf};
@@ -110,7 +109,9 @@ struct RemoveRequest {
     only_copy_ok: bool,
 }
 
-/// Resolves `relative` under `root`, refusing anything that escapes it (`..`, absolute, symlinks out).
+/// Resolves `relative` under `root`, refusing anything that escapes it (`..`, absolute, file links).
+/// Folder links inside the root are followed, as the library scan does (e.g. `Bibliotheque` -> an SSD):
+/// the file must then stay under the folder such a link leads to.
 pub(super) fn resolve_in_root(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     let refuse = || format!("Chemin refusé : {}", relative.display());
     if relative
@@ -119,11 +120,8 @@ pub(super) fn resolve_in_root(root: &Path, relative: &Path) -> Result<PathBuf, S
     {
         return Err(refuse());
     }
-    let file = root.join(relative).canonical().map_err(|_| refuse())?;
-    let root = root.canonical().map_err(|_| refuse())?;
-    (file.starts_with(&root) && file.is_file())
-        .then_some(file)
-        .ok_or_else(refuse)
+    let file = crate::library::covers::canonical_book_path(root, relative).map_err(|_| refuse())?;
+    file.is_file().then_some(file).ok_or_else(refuse)
 }
 
 fn volume_text(number: f64) -> String {
@@ -955,6 +953,16 @@ mod tests {
         {
             std::os::unix::fs::symlink(dir.join("secret.epub"), root.join("link.epub")).unwrap();
             assert!(resolve_in_root(&root, Path::new("link.epub")).is_err());
+            // A folder link (library on another disk) is followed, a file link inside it is not.
+            let disk = dir.join("ssd");
+            std::fs::create_dir_all(disk.join("One Piece")).unwrap();
+            std::fs::write(disk.join("One Piece/c.cbz"), b"x").unwrap();
+            std::os::unix::fs::symlink(dir.join("secret.epub"), disk.join("One Piece/l.epub"))
+                .unwrap();
+            std::os::unix::fs::symlink(&disk, root.join("Bibliotheque")).unwrap();
+            assert!(resolve_in_root(&root, Path::new("Bibliotheque/One Piece/c.cbz")).is_ok());
+            assert!(resolve_in_root(&root, Path::new("Bibliotheque/One Piece/l.epub")).is_err());
+            assert!(resolve_in_root(&root, Path::new("Bibliotheque/../secret.epub")).is_err());
         }
     }
 

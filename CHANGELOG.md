@@ -18,6 +18,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Bibliothèque dont un dossier est un lien vers un autre disque (par exemple `~/Mangas/Bibliotheque` vers un SSD) : « Lire », l’envoi sur la Vivlio, l’optimisation EPUB et « Ranger dans ma bibliothèque » refusaient ses fichiers (« Chemin refusé »). Les liens de dossier sont suivis comme lors de la lecture du catalogue ; un lien vers un fichier et `..` restent refusés.
 - Suwayomi : les tomes téléchargés (« Volume 1 ») sont reconnus comme des tomes. Ils étaient comparés à des chapitres et proposés à l’import alors que `Série - T001` était déjà dans la bibliothèque ; importés, ils s’appellent `Série - T001.cbz`, comme dans le Gestionnaire. « Vol.3 Chapter 25 » reste un chapitre.
 - Paramètres : « Ajouter un dossier » bloquait Libris (verrou des réglages pris deux fois). Le dossier n’était pas ajouté et Libris refusait ensuite de quitter (« Une opération est en cours »).
 - Espace disque : un disque atteint par un lien depuis un dossier de la bibliothèque (par exemple `~/Mangas/Bibliotheque` vers un SSD) apparaît avec son nom et sa place libre.

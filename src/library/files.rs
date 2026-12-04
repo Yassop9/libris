@@ -35,6 +35,25 @@ fn clean_name(name: &str, extension: &str) -> Result<String, String> {
     })
 }
 
+/// True when `real` (a canonical path) stays inside `root`, reached through `inner` (`root`/…, not
+/// resolved): under the root itself, or under the target of a folder link crossed on the way, as the
+/// library scan follows them (e.g. `~/Mangas/Bibliotheque` -> an SSD).
+pub fn inside_root(root: &Path, inner: &Path, real: &Path) -> bool {
+    let Ok(base) = root.canonical() else {
+        return false;
+    };
+    real.starts_with(&base)
+        || inner
+            .ancestors()
+            .take_while(|p| p.starts_with(root) && *p != root)
+            .filter(|p| {
+                p.symlink_metadata()
+                    .is_ok_and(|m| m.file_type().is_symlink())
+            })
+            .filter_map(|p| p.canonical().ok())
+            .any(|target| real.starts_with(target))
+}
+
 /// The folder `root`/`folder` (`/` separators, empty = the root) after the confinement checks;
 /// creates nothing. A link in the existing part of the path must not lead out of the root.
 pub fn plan_folder(root: &Path, folder: &str) -> Result<PathBuf, String> {
@@ -57,7 +76,7 @@ pub fn plan_folder(root: &Path, folder: &str) -> Result<PathBuf, String> {
     }
     let existing = target.ancestors().find(|p| p.exists()).unwrap_or(root);
     let real = existing.canonical().map_err(|e| e.to_string())?;
-    if !real.starts_with(root) {
+    if !inside_root(root, existing, &real) {
         return Err("Dossier hors de la bibliothèque.".into());
     }
     if target
@@ -241,7 +260,13 @@ mod tests {
             let outside = _dir.join("outside");
             fs::create_dir_all(&outside).unwrap();
             std::os::unix::fs::symlink(&outside, root.join("lien")).unwrap();
-            assert!(plan_move(&root, &book, "lien", "n").is_err());
+            // A folder link inside the library (e.g. `Bibliotheque` -> an SSD) is part of it, as in the scan.
+            assert_eq!(
+                plan_move(&root, &book, "lien", "n").unwrap(),
+                root.join("lien/n.cbz")
+            );
+            assert!(plan_move(&root, &book, "lien/..", "n").is_err());
+            assert!(plan_move(&root, &book, "lien/../../x", "n").is_err());
         }
     }
 
