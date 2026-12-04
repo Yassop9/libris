@@ -541,11 +541,11 @@ fn folder_table(
         "Connecteurs".into(),
         data.join("connectors"),
     ));
-    if let Some(dir) = &config.suwayomi_downloads {
+    if let Some(dir) = super::suwayomi::downloads_dir(config) {
         table.push((
             "suwayomi_downloads".into(),
             "Téléchargements Suwayomi".into(),
-            dir.clone(),
+            dir,
         ));
     }
     if let Some(dir) = crate::suwayomi::default_app_dir() {

@@ -54,6 +54,11 @@ fn query_param(url: &str, name: &str) -> Option<String> {
     })
 }
 
+/// Background automatic import of new Suwayomi chapters (no-op while the option is off).
+pub fn suwayomi_auto_import() -> Result<(), String> {
+    suwayomi::auto_import_tick()
+}
+
 pub fn handle(mut request: Request) {
     if !local_host(&request) || !same_origin(&request) {
         respond(

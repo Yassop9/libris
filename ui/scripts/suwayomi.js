@@ -1,4 +1,4 @@
-import { apiGet, apiPost, escapeHtml } from "./api.js";
+import { apiGet, apiPost, coverMarkup, escapeHtml } from "./api.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
 const empty = (title, text = "") =>
@@ -10,45 +10,72 @@ export async function initializeSuwayomi() {
   const pill = $("#suwayomi-state");
   const box = $("#suwayomi-chapters");
   if (!pill || !box) return;
-  const importButton = $("[data-suwayomi-import]");
   const rootSelect = $("#suwayomi-root");
   const startButton = $("[data-suwayomi-start]");
   const stopButton = $("[data-suwayomi-stop]");
   const accessApply = $("[data-suwayomi-access-apply]");
+  const folderButton = $("[data-suwayomi-folder]");
+  const autoBox = $("[data-suwayomi-auto]");
   let currentAccess = "local";
 
+  let pending = [];
+  let covers = {};
+  let openSeries = null;
+  const sortKey = (chapter) => parseFloat(chapter.number ?? "") || Infinity;
+  const bySeries = () => {
+    const series = new Map();
+    for (const chapter of pending) {
+      if (!series.has(chapter.series)) series.set(chapter.series, []);
+      series.get(chapter.series).push(chapter);
+    }
+    for (const list of series.values()) list.sort((a, b) => sortKey(a) - sortKey(b) || a.name.localeCompare(b.name, "fr", { numeric: true }));
+    return [...series].sort(([a], [b]) => a.localeCompare(b, "fr"));
+  };
+  const cover = (name) => coverMarkup({ title: name, cover_url: covers[name.toLowerCase()] });
+
   const updateImportButton = () => {
+    const button = box.querySelector("[data-suwayomi-import]");
+    if (!button) return;
     const count = box.querySelectorAll("input[data-chapter]:checked").length;
-    importButton.disabled = count === 0 || !rootSelect.value;
-    importButton.textContent = count ? `Importer ${plural(count, "chapitre", "chapitres")}` : "Importer dans la bibliothèque";
+    button.disabled = count === 0 || !rootSelect.value;
+    button.textContent = count ? `Importer ${plural(count, "chapitre", "chapitres")}` : "Importer";
   };
 
-  const chapterRow = (chapter) => `<div><label class="suwayomi-check"><input type="checkbox" data-chapter="${escapeHtml(chapter.id)}"${chapter.new ? " checked" : ""} /><span><strong>${escapeHtml(chapter.name)}</strong><small>${escapeHtml(chapter.source)}</small></span></label>${chapter.new ? `<span class="badge badge-success">nouveau</span>` : `<span class="badge badge-muted">déjà présent</span>`}</div>`;
+  const renderGrid = () => {
+    const series = bySeries();
+    box.className = series.length ? "library-results library-results-grid" : "";
+    box.innerHTML = series.length
+      ? series.map(([name, chapters]) => `<button class="library-book-card" type="button" data-series="${escapeHtml(name)}"><span class="library-book-cover">${cover(name)}</span><span class="library-book-info"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><small>${escapeHtml(chapters[0].source)}</small><span class="library-location"><span class="badge badge-success">${plural(chapters.length, "chapitre", "chapitres")} à importer</span></span></span></button>`).join("")
+      : empty("Tout est déjà dans ta bibliothèque", "Les chapitres que tu télécharges dans Suwayomi apparaîtront ici.");
+  };
+
+  const renderSeries = (name) => {
+    const chapters = bySeries().find(([series]) => series === name)?.[1];
+    if (!chapters) { openSeries = null; return renderGrid(); }
+    box.className = "suwayomi-detail";
+    box.innerHTML = `<button class="button button-subtle" type="button" data-suwayomi-back>← Toutes les œuvres</button>
+      <section class="series-hero card-surface"><span class="series-hero-cover">${cover(name)}</span><div class="series-hero-info"><h2>${escapeHtml(name)}</h2><p>${escapeHtml(chapters[0].source)} · ${plural(chapters.length, "chapitre", "chapitres")} à importer</p><div class="series-hero-actions"><button class="button" type="button" data-suwayomi-all="1">Tout cocher</button><button class="button" type="button" data-suwayomi-all="">Tout décocher</button><button class="button button-primary" type="button" data-suwayomi-import>Importer</button></div></div></section>
+      <div class="file-list">${chapters.map((chapter) => `<div><label class="suwayomi-check"><input type="checkbox" data-chapter="${escapeHtml(chapter.id)}" checked /><span><strong>${escapeHtml(chapter.name)}</strong></span></label></div>`).join("")}</div>`;
+    updateImportButton();
+  };
+
+  const render = () => (openSeries ? renderSeries(openSeries) : renderGrid());
 
   const loadChapters = async () => {
+    box.className = "";
     box.innerHTML = empty("Lecture des téléchargements…");
     try {
       const data = await apiGet("/api/suwayomi/chapters");
       if (!data.configured) {
         box.innerHTML = empty("Choisis le dossier de téléchargements", "Libris en a besoin pour lister les chapitres.");
-      } else if (!data.chapters.length) {
-        box.innerHTML = empty("Aucun chapitre téléchargé", "Télécharge des chapitres dans Suwayomi, puis reviens ici.");
-      } else {
-        const series = new Map();
-        for (const chapter of data.chapters) {
-          if (!series.has(chapter.series)) series.set(chapter.series, []);
-          series.get(chapter.series).push(chapter);
-        }
-        box.innerHTML = [...series].map(([name, chapters]) => {
-          const fresh = chapters.filter((chapter) => chapter.new).length;
-          const extra = fresh ? ` · ${plural(fresh, "nouveau", "nouveaux")}` : "";
-          return `<details class="suwayomi-series"${fresh ? " open" : ""}><summary><strong>${escapeHtml(name)}</strong><small>${plural(chapters.length, "chapitre", "chapitres")}${extra}</small></summary><div class="file-list">${chapters.map(chapterRow).join("")}</div></details>`;
-        }).join("");
+        return;
       }
+      pending = data.chapters.filter((chapter) => chapter.new);
+      covers = data.covers || {};
+      render();
     } catch (error) {
       box.innerHTML = empty("Lecture impossible", error.message);
     }
-    updateImportButton();
   };
 
   const renderRepos = (status) => {
@@ -193,10 +220,16 @@ export async function initializeSuwayomi() {
       renderAccess(status);
       $("[data-suwayomi-open]").hidden = !running;
       document.querySelector('[data-page="suwayomi"] .status-dot')?.classList.toggle("online", running);
-      $("#suwayomi-path").textContent = status.downloads || "Aucun dossier choisi.";
+      $("#suwayomi-path").textContent = status.downloads
+        ? `${status.downloads}${status.downloads_from_server ? " (lu dans la configuration de Suwayomi)" : ""}`
+        : "Aucun dossier choisi.";
+      folderButton.hidden = status.downloads_from_server;
       rootSelect.innerHTML = status.roots.length
         ? status.roots.map((root) => `<option value="${escapeHtml(root.id)}">${escapeHtml(root.name)}</option>`).join("")
         : `<option value="">Aucun dossier de bibliothèque</option>`;
+      if (status.auto_root) rootSelect.value = status.auto_root;
+      autoBox.checked = Boolean(status.auto_root);
+      autoBox.disabled = !status.roots.length;
     } catch (error) {
       pill.textContent = "Indisponible";
       $("#suwayomi-note").textContent = error.message;
@@ -206,7 +239,20 @@ export async function initializeSuwayomi() {
 
   $("[data-suwayomi-check]").addEventListener("click", refresh);
   box.addEventListener("change", updateImportButton);
-  rootSelect.addEventListener("change", updateImportButton);
+  const saveAuto = async () => {
+    try {
+      await apiPost("/api/suwayomi/auto", { root_id: autoBox.checked ? rootSelect.value || null : null });
+      if (autoBox.checked) toast(`Les prochains chapitres arriveront dans « ${rootSelect.selectedOptions[0]?.text} ».`, "success");
+    } catch (error) {
+      autoBox.checked = !autoBox.checked;
+      toast(error.message, "error");
+    }
+  };
+  autoBox.addEventListener("change", saveAuto);
+  rootSelect.addEventListener("change", () => {
+    updateImportButton();
+    if (autoBox.checked) saveAuto();
+  });
 
   startButton.addEventListener("click", () => withBusy(startButton, "Démarrage…", async () => {
     try {
@@ -216,7 +262,6 @@ export async function initializeSuwayomi() {
     }
   }));
 
-  const folderButton = $("[data-suwayomi-folder]");
   folderButton.addEventListener("click", () => withBusy(folderButton, "Choix…", async () => {
     try {
       const result = await apiPost("/api/suwayomi/downloads/select");
@@ -228,14 +273,24 @@ export async function initializeSuwayomi() {
     }
   }));
 
-  importButton.addEventListener("click", async () => {
+  box.addEventListener("click", async (event) => {
+    const card = event.target.closest("[data-series]");
+    if (card) { openSeries = card.dataset.series; renderSeries(openSeries); return box.scrollIntoView({ block: "start" }); }
+    if (event.target.closest("[data-suwayomi-back]")) { openSeries = null; return renderGrid(); }
+    const all = event.target.closest("[data-suwayomi-all]");
+    if (all) {
+      box.querySelectorAll("input[data-chapter]").forEach((input) => { input.checked = Boolean(all.dataset.suwayomiAll); });
+      return updateImportButton();
+    }
+    const importButton = event.target.closest("[data-suwayomi-import]");
+    if (!importButton) return;
     const ids = [...box.querySelectorAll("input[data-chapter]:checked")].map((input) => input.dataset.chapter);
     try {
       const report = await withBusy(importButton, "Import…", () => apiPost("/api/suwayomi/import", { ids, root_id: rootSelect.value }));
       const failed = report.entries.filter((entry) => entry.status === "Failed");
       const done = report.entries.length - failed.length;
       toast(
-        failed.length ? `${done} importé(s), ${failed.length} en échec : ${failed[0].message}` : `${plural(done, "chapitre importé", "chapitres importés")}.`,
+        failed.length ? `${done} importé(s), ${failed.length} en échec : ${failed[0].message}` : `${plural(done, "chapitre importé", "chapitres importés")} dans « ${rootSelect.selectedOptions[0]?.text} ».`,
         failed.length ? "error" : "success",
       );
     } catch (error) {

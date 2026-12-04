@@ -28,6 +28,21 @@
 </section>
 <section class="content-section">
   <div class="section-heading">
+    <div><h2>À importer</h2><p>Seuls les chapitres absents de ta bibliothèque apparaissent. Clique sur une œuvre pour choisir ses chapitres ; ils sont copiés, les originaux ne sont jamais modifiés.</p></div>
+    <label class="suwayomi-import-bar"><span>Destination</span><select id="suwayomi-root" aria-label="Dossier de la bibliothèque qui reçoit les chapitres"></select></label>
+  </div>
+  <label class="suwayomi-check suwayomi-auto"><input type="checkbox" data-suwayomi-auto /><span><strong>Importer automatiquement les nouveaux chapitres</strong><small>Chaque chapitre téléchargé dans Suwayomi arrive tout seul dans la destination, environ deux minutes après la fin du téléchargement. Les chapitres déjà téléchargés ne sont pas touchés.</small></span></label>
+  <div id="suwayomi-chapters"><div class="empty-state">Lecture des téléchargements…</div></div>
+</section>
+<section class="content-section">
+  <div class="section-heading">
+    <div><h2>Dossier de téléchargements</h2><p>Là où Suwayomi enregistre les chapitres.</p></div>
+    <button class="button" type="button" data-suwayomi-folder>Choisir…</button>
+  </div>
+  <p class="suwayomi-path" id="suwayomi-path">Aucun dossier choisi.</p>
+</section>
+<section class="content-section">
+  <div class="section-heading">
     <div><h2>Dépôts d’extensions</h2><p id="suwayomi-ext-note">Démarre Suwayomi pour gérer ses dépôts.</p></div>
   </div>
   <div class="card-surface" id="suwayomi-repos"></div>
@@ -60,21 +75,4 @@
     <button class="button" type="button" data-suwayomi-koreader>Afficher la configuration</button>
   </div>
   <div class="card-surface" id="suwayomi-koreader" hidden></div>
-</section>
-<section class="content-section">
-  <div class="section-heading">
-    <div><h2>Dossier de téléchargements</h2><p>Là où Suwayomi enregistre les chapitres.</p></div>
-    <button class="button" type="button" data-suwayomi-folder>Choisir…</button>
-  </div>
-  <p class="suwayomi-path" id="suwayomi-path">Aucun dossier choisi.</p>
-</section>
-<section class="content-section">
-  <div class="section-heading">
-    <div><h2>Chapitres téléchargés</h2><p>Les chapitres sont copiés : les originaux ne sont jamais modifiés.</p></div>
-    <div class="suwayomi-import-bar">
-      <select id="suwayomi-root" aria-label="Dossier de la bibliothèque"></select>
-      <button class="button button-primary" type="button" data-suwayomi-import disabled>Importer dans la bibliothèque</button>
-    </div>
-  </div>
-  <div id="suwayomi-chapters"><div class="empty-state">Lecture des téléchargements…</div></div>
 </section>

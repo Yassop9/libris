@@ -7,15 +7,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 ### Ajouté
 
 - Bibliothèque : badges d’emplacement sur les cartes et la liste (Les deux, Hors Vivlio, Vivlio seule, Disque, Conflit, Endommagé), filtres Emplacement et Auteur, tris par taille et nombre de fichiers, sélection multiple (⌘-clic, Maj-clic ou « Sélectionner ») avec envoi groupé sur la Vivlio et récupération sur le Mac, comme dans le Gestionnaire Vivlio.
+- Suwayomi : import automatique (case à cocher sur la page Suwayomi). Chaque chapitre téléchargé après l’activation arrive tout seul, en CBZ, dans le dossier de destination choisi, une fois le téléchargement terminé ; rien n’est importé si le disque de destination est débranché, l’import reprend à son retour. Chaque import est noté dans l’Activité.
 - Light novels : choix des chapitres par cases à cocher, Tout / Aucun / Non exportés, groupes de 50, plage « du … au … », nombre et durée estimée, lien « Page du site ».
 
 ### Modifié
 
+- Suwayomi : la page s’ouvre sur « À importer », une grille d’œuvres comme la Bibliothèque (couverture si la série y est déjà). Un clic sur une œuvre montre ses chapitres à cocher ; seuls les chapitres absents de la bibliothèque apparaissent, et ils disparaissent une fois importés.
 - Light novels : une seule case de recherche (dossiers et sources en ligne), au lieu de deux.
 - Anna’s Archive : l’import se fait dans Rechercher, comme dans le Gestionnaire Vivlio. Lancer une recherche ouvre Anna dans le navigateur ; coller la page (⌘V) importe aussitôt les fiches, qui s’affichent avec les résultats.
 
 ### Corrigé
 
+- Suwayomi : Libris lit le dossier de téléchargements dans la configuration de Suwayomi au lieu d’un dossier choisi à part, et reprend le profil Suwayomi existant (`~/Mangas/Suwayomi/data`) au lieu d’en créer un vide. Un chapitre téléchargé pouvait atterrir dans un autre dossier que celui surveillé par Libris, et rester introuvable.
 - Liseuse qui ne répond plus (débranchée sans éjection, coupure USB) : Libris ne reste plus bloqué. La recherche de la liseuse abandonne au bout de 5 s, la bibliothèque du Mac s’affiche quand même et la barre latérale indique « Vivlio ne répond pas » avec la marche à suivre.
 - Lecture du catalogue : les messages « Lecture du catalogue… » indiquent le dossier lu et l’avancement (« Mangas : 325 fichiers sur 1 440 », puis « comparaison des fichiers ») ; l’état de la liseuse s’affiche sans attendre la fin.
 - Anna’s Archive : le favori « Vers Libris » ouvrait une page introuvable et n’importait rien.

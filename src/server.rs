@@ -94,6 +94,16 @@ fn watch_interface() {
     });
 }
 
+/// Imports newly downloaded Suwayomi chapters once a minute when the option is on.
+fn watch_suwayomi() {
+    std::thread::spawn(|| loop {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        if let Err(error) = api::suwayomi_auto_import() {
+            eprintln!("Import automatique Suwayomi : {error}");
+        }
+    });
+}
+
 pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let open = !crate::app::no_browser();
     let port = crate::app::configured_port()?;
@@ -115,6 +125,7 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
         }
     };
     watch_interface();
+    watch_suwayomi();
     let ui_root = crate::resources::ui_dir()?;
     // Daily safety copy of Libris data; a failure must never stop the server.
     let backup = crate::config::config_path()

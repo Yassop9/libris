@@ -697,11 +697,12 @@ summary.journal-head { cursor: pointer; }
 .suwayomi-path { margin: 0; color: var(--muted); font-size: 13px; word-break: break-all; }
 .suwayomi-import-bar { display: flex; align-items: center; gap: 8px; }
 .suwayomi-import-bar select { min-height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
-.suwayomi-series { margin-bottom: 10px; }
-.suwayomi-series > summary { display: flex; align-items: baseline; gap: 10px; padding: 8px 2px; cursor: pointer; }
-.suwayomi-series > summary small { color: var(--muted); font-size: 12px; }
+.suwayomi-import-bar > span { color: var(--muted); font-size: 13px; }
+.suwayomi-detail { display: grid; gap: 14px; }
+.suwayomi-detail > [data-suwayomi-back] { justify-self: start; }
 .suwayomi-check { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
 .suwayomi-check > span { display: grid; min-width: 0; }
+.suwayomi-auto { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border, rgba(127,127,127,.25)); border-radius: 10px; }
 
 /* === Components === */
 /* One disclosure style for every <details>: a chevron, no native marker. */

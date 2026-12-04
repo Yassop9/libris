@@ -115,6 +115,13 @@ pub fn server_data_dir() -> Option<PathBuf> {
             .or_else(|| std::env::var_os("USERPROFILE"))
             .map(PathBuf::from)
     };
+    // The Gestionnaire Vivlio ran Suwayomi from this profile (library, followed mangas, download folder):
+    // keep using it, or the server starts over with an empty library and another download folder.
+    if let Some(legacy) = home().map(|h| h.join("Mangas/Suwayomi/data")) {
+        if legacy.join("server.conf").is_file() {
+            return Some(legacy);
+        }
+    }
     if cfg!(target_os = "macos") {
         Some(home()?.join("Library/Application Support/Tachidesk"))
     } else if cfg!(windows) {
@@ -131,6 +138,21 @@ pub fn server_data_dir() -> Option<PathBuf> {
                 .or_else(|| home().map(|h| h.join(".local/share")))?
                 .join("Tachidesk"),
         )
+    }
+}
+
+/// Where the server of `data_dir` saves downloaded chapters (`server.downloadsPath`, or its default
+/// `<data>/downloads`); `fallback` when there is no `server.conf` to read.
+pub fn downloads_dir(data_dir: Option<&Path>, fallback: Option<&Path>) -> Option<PathBuf> {
+    let conf =
+        data_dir.and_then(|d| Some((d, std::fs::read_to_string(d.join("server.conf")).ok()?)));
+    match conf {
+        Some((dir, text)) => Some(
+            conf_value(&text, "downloadsPath")
+                .filter(|p| !p.is_empty())
+                .map_or_else(|| dir.join("downloads"), PathBuf::from),
+        ),
+        None => fallback.map(Path::to_path_buf),
     }
 }
 
@@ -290,6 +312,31 @@ pub fn koreader_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn downloads_follow_suwayomi_config_before_the_libris_choice() {
+        let dir = crate::store::test_dir("suwa-downloads");
+        let fallback = Path::new("/choisi/dans/libris");
+        assert_eq!(
+            downloads_dir(Some(&dir), Some(fallback)),
+            Some(fallback.to_path_buf())
+        );
+        std::fs::write(dir.join("server.conf"), "server.downloadsPath = \"\"\n").unwrap();
+        assert_eq!(
+            downloads_dir(Some(&dir), Some(fallback)),
+            Some(dir.join("downloads"))
+        );
+        std::fs::write(
+            dir.join("server.conf"),
+            "server.downloadsPath = \"/Volumes/D/Suwayomi\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            downloads_dir(Some(&dir), None),
+            Some(PathBuf::from("/Volumes/D/Suwayomi"))
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn conf_lines_are_read_and_replaced_in_place() {

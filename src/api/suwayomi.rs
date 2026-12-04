@@ -5,7 +5,7 @@ use crate::journal::{self, Detail, Status};
 use crate::platform;
 use crate::platform::Canonical;
 use crate::suwayomi::{
-    self, access, import_chapters, new_chapters, scan_downloads, ChapterKey, DiskChapter,
+    self, access, auto, import_chapters, new_chapters, scan_downloads, ChapterKey, DiskChapter,
     ImportStatus, DEFAULT_BASE_URL,
 };
 use serde::Deserialize;
@@ -31,6 +31,9 @@ pub(super) fn route(
             body::<AccessRequest>(request, 4096).and_then(set_access)
         }
         (Method::Post, "/api/suwayomi/credentials") => regenerate_credentials(),
+        (Method::Post, "/api/suwayomi/auto") => {
+            body::<AutoRequest>(request, 4096).and_then(set_auto)
+        }
         (Method::Get, "/api/suwayomi/koreader") => koreader(),
         (Method::Post, "/api/suwayomi/import") => {
             // Ids are relative paths: a large selection outgrows the default 64 KB body limit.
@@ -52,6 +55,15 @@ fn base_url(config: &AppConfig) -> String {
 fn body<T: for<'de> Deserialize<'de>>(request: &mut Request, limit: u64) -> Result<T, String> {
     let bytes = super::read_bytes(request, limit)?;
     serde_json::from_slice(&bytes).map_err(|_| "Requête invalide.".to_string())
+}
+
+/// Folder where Suwayomi itself saves chapters (read from its `server.conf`), so Libris looks where
+/// downloads really land; the folder chosen in Libris only serves when there is no `server.conf`.
+pub(super) fn downloads_dir(config: &AppConfig) -> Option<PathBuf> {
+    access::downloads_dir(
+        access::server_data_dir().as_deref(),
+        config.suwayomi_downloads.as_deref(),
+    )
 }
 
 fn server_conf() -> Result<PathBuf, String> {
@@ -90,7 +102,9 @@ fn status() -> super::ApiResult {
         "access": settings.access,
         "bind_ip": settings.bind_ip,
         "auth": {"enabled": creds.is_some(), "username": creds.map(|c| c.username)},
-        "downloads": config.suwayomi_downloads,
+        "downloads": downloads_dir(&config),
+        "downloads_from_server": access::server_data_dir().is_some_and(|d| d.join("server.conf").is_file()),
+        "auto_root": auto::load(&dir).root_id,
         "roots": config.library_roots.iter()
             .map(|r| json!({"id": r.id, "name": r.name}))
             .collect::<Vec<_>>(),
@@ -236,7 +250,7 @@ pub(super) fn downloads_with_flags(
     config: &AppConfig,
     catalog: &crate::library::catalog::LibraryCatalog,
 ) -> Result<Option<FlaggedDownloads>, String> {
-    let Some(dir) = config.suwayomi_downloads.clone() else {
+    let Some(dir) = downloads_dir(config) else {
         return Ok(None);
     };
     let found = scan_downloads(&dir)?;
@@ -253,7 +267,7 @@ pub(super) fn downloads_with_flags(
 
 fn chapters() -> super::ApiResult {
     let config = AppConfig::load().map_err(|e| e.to_string())?;
-    if config.suwayomi_downloads.is_none() {
+    if downloads_dir(&config).is_none() {
         return Ok(json!({"configured": false, "chapters": []}));
     }
     let vivlio = discover_vivlio(config.vivlio_path.as_deref());
@@ -268,7 +282,20 @@ fn chapters() -> super::ApiResult {
                 "name": c.chapter_name, "number": c.number, "new": new})
         })
         .collect();
-    Ok(json!({"configured": true, "downloads": dir, "chapters": list}))
+    // Covers of the series already in the library, so the page looks like the library.
+    let wanted: std::collections::HashSet<String> =
+        found.iter().map(|(c, _)| c.series.to_lowercase()).collect();
+    let covers: serde_json::Map<String, serde_json::Value> = catalog
+        .items
+        .iter()
+        .filter_map(|item| {
+            let name = item.series.as_deref().unwrap_or(&item.title).to_lowercase();
+            Some((name, item.cover_url.clone()?))
+        })
+        .filter(|(name, _)| wanted.contains(name))
+        .map(|(name, url)| (name, url.into()))
+        .collect();
+    Ok(json!({"configured": true, "downloads": dir, "chapters": list, "covers": covers}))
 }
 
 #[derive(Deserialize)]
@@ -279,10 +306,8 @@ struct ImportRequest {
 
 fn import(request: ImportRequest) -> super::ApiResult {
     let config = AppConfig::load().map_err(|e| e.to_string())?;
-    let downloads = config
-        .suwayomi_downloads
-        .clone()
-        .ok_or("Choisis d’abord le dossier de téléchargements Suwayomi.")?;
+    let downloads =
+        downloads_dir(&config).ok_or("Choisis d’abord le dossier de téléchargements Suwayomi.")?;
     let root = config
         .library_roots
         .iter()
@@ -291,7 +316,22 @@ fn import(request: ImportRequest) -> super::ApiResult {
     if request.ids.is_empty() {
         return Err("Aucun chapitre sélectionné.".into());
     }
-    let report = import_chapters(&downloads, &root.path, &request.ids);
+    Ok(json!(import_into(
+        &downloads,
+        root,
+        &request.ids,
+        "Import Suwayomi"
+    )))
+}
+
+/// Imports and journals the outcome under `label`.
+fn import_into(
+    downloads: &std::path::Path,
+    root: &crate::library::LibraryRoot,
+    ids: &[String],
+    label: &str,
+) -> crate::suwayomi::ImportReport {
+    let report = import_chapters(downloads, &root.path, ids);
     let failed = report
         .entries
         .iter()
@@ -313,13 +353,69 @@ fn import(request: ImportRequest) -> super::ApiResult {
         .collect();
     if let Ok(dir) = super::data_dir() {
         let title = format!(
-            "Import Suwayomi : {} chapitre(s) vers {}",
+            "{label} : {} chapitre(s) vers {}",
             report.entries.len(),
             root.name
         );
         let _ = journal::append(&dir, "suwayomi", &title, status, details);
     }
-    Ok(json!(report))
+    report
+}
+
+#[derive(Deserialize)]
+struct AutoRequest {
+    root_id: Option<String>,
+}
+
+/// Turns automatic import on (into `root_id`) or off. Turning it on starts from now: chapters
+/// already downloaded stay a manual choice.
+fn set_auto(request: AutoRequest) -> super::ApiResult {
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    if let Some(id) = &request.root_id {
+        if !config.library_roots.iter().any(|r| &r.id == id) {
+            return Err("Dossier de bibliothèque inconnu.".into());
+        }
+    }
+    auto::update(&super::data_dir()?, |state| {
+        if state.root_id.is_none() && request.root_id.is_some() {
+            state.since = crate::store::now_secs();
+            state.done.clear();
+        }
+        state.root_id = request.root_id.clone();
+    })?;
+    Ok(json!({"auto_root": request.root_id}))
+}
+
+/// One round of automatic import (called every minute in the background).
+pub fn auto_import_tick() -> Result<(), String> {
+    let dir = super::data_dir()?;
+    let Some(root_id) = auto::load(&dir).root_id else {
+        return Ok(());
+    };
+    let config = AppConfig::load().map_err(|e| e.to_string())?;
+    let Some(root) = config.library_roots.iter().find(|r| r.id == root_id) else {
+        return Ok(());
+    };
+    let Some(downloads) = downloads_dir(&config) else {
+        return Ok(());
+    };
+    // Disk unplugged: wait for it rather than marking chapters as handled.
+    if !root.path.is_dir() || !downloads.is_dir() {
+        return Ok(());
+    }
+    let state = auto::load(&dir);
+    let ids = auto::pending(
+        &scan_downloads(&downloads)?,
+        &state,
+        crate::store::now_secs(),
+    );
+    if ids.is_empty() {
+        return Ok(());
+    }
+    import_into(&downloads, root, &ids, "Import automatique Suwayomi");
+    // Failures are journaled once and not retried every minute; a manual import stays possible.
+    auto::update(&dir, |state| state.done.extend(ids))?;
+    Ok(())
 }
 
 #[cfg(test)]

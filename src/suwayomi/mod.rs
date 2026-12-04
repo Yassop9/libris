@@ -1,6 +1,7 @@
 //! Suwayomi integration: server start/stop and access, extension repositories, GraphQL status, import of downloaded chapters.
 
 pub mod access;
+pub mod auto;
 mod gql;
 mod import;
 #[cfg(test)]
@@ -16,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub use gql::ServerStatus;
-pub use import::{import_chapters, new_chapters, ChapterKey, ImportStatus};
+pub use import::{import_chapters, new_chapters, ChapterKey, ImportReport, ImportStatus};
 pub use scan::{scan_downloads, DiskChapter};
 
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:4567";
