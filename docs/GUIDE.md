@@ -92,7 +92,7 @@ Calculées depuis la base de statistiques de KOReader (copie en lecture seule) e
 
 Indique l’état de ton serveur Suwayomi (version, mangas suivis, extensions installées), permet de le **démarrer** et de l’**arrêter** (seulement s’il a été lancé par Libris), de choisir le dossier de téléchargements, et d’importer les chapitres téléchargés dans la bibliothèque.
 
-- **À importer** : les œuvres qui ont des chapitres téléchargés mais absents de ta bibliothèque, en grille. Clique sur une œuvre, coche les chapitres (tous le sont par défaut) puis **Importer** : ils sont copiés en CBZ dans la **Destination** et disparaissent de la liste.
+- **À importer** : les œuvres qui ont des chapitres téléchargés mais absents de ta bibliothèque, en grille. Clique sur une œuvre, coche les chapitres (tous le sont par défaut) puis **Importer** : ils sont copiés en CBZ (`Série - Chapitre 012.cbz`) dans le dossier que la série occupe déjà dans la **Destination**, ou à côté de tes autres mangas pour une nouvelle série, et disparaissent de la liste. Les couvertures viennent de Suwayomi quand il tourne.
 - **Importer automatiquement les nouveaux chapitres** : coche la case une fois. Chaque chapitre téléchargé ensuite dans Suwayomi arrive tout seul dans la Destination, environ deux minutes après la fin de son téléchargement (Libris doit être ouvert). Les chapitres déjà téléchargés avant l’activation restent à importer à la main. Si la destination est sur un disque débranché, Libris attend son retour.
 - **Dossier de téléchargements** : lu directement dans la configuration de Suwayomi ; « Choisir… » n’apparaît que si Libris ne la trouve pas.
 

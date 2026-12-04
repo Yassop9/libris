@@ -81,10 +81,22 @@ pub fn new_chapters(imported: &[ChapterKey], already_on_device: &[ChapterKey]) -
     out
 }
 
+#[cfg(test)]
 pub fn import_chapters(
     downloads_dir: &Path,
     library_dir: &Path,
     selection: &[String],
+) -> ImportReport {
+    import_chapters_into(downloads_dir, selection, &|series| {
+        library_dir.join(sanitize(series))
+    })
+}
+
+/// Same, with the folder of each series chosen by `series_dir` (e.g. the folder the series already uses).
+pub fn import_chapters_into(
+    downloads_dir: &Path,
+    selection: &[String],
+    series_dir: &dyn Fn(&str) -> PathBuf,
 ) -> ImportReport {
     let chapters = match scan_downloads(downloads_dir) {
         Ok(c) => c,
@@ -100,7 +112,7 @@ pub fn import_chapters(
     let entries = selection
         .iter()
         .map(|id| match chapters.iter().find(|c| &c.id == id) {
-            Some(chapter) => import_one(chapter, library_dir),
+            Some(chapter) => import_one(chapter, &series_dir(&chapter.series)),
             None => failed(
                 id,
                 "Chapitre introuvable dans les téléchargements Suwayomi.".into(),
@@ -120,8 +132,8 @@ fn failed(id: &str, message: String) -> ImportEntry {
     }
 }
 
-fn import_one(chapter: &DiskChapter, library_dir: &Path) -> ImportEntry {
-    match copy_verified(chapter, library_dir) {
+fn import_one(chapter: &DiskChapter, dir: &Path) -> ImportEntry {
+    match copy_verified(chapter, dir) {
         Ok((status, dest)) => {
             let name = dest
                 .file_name()
@@ -155,19 +167,15 @@ fn import_one(chapter: &DiskChapter, library_dir: &Path) -> ImportEntry {
     }
 }
 
-fn copy_verified(
-    chapter: &DiskChapter,
-    library_dir: &Path,
-) -> Result<(ImportStatus, PathBuf), String> {
-    let dir = library_dir.join(sanitize(&chapter.series));
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+fn copy_verified(chapter: &DiskChapter, dir: &Path) -> Result<(ImportStatus, PathBuf), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let name = chapter_file_name(
         &chapter.series,
         chapter.number.as_deref(),
         &chapter.chapter_name,
     );
     let part = dir.join(format!("{name}.part"));
-    let result = prepare_part(chapter, &part).and_then(|hash| place(&part, &hash, &dir, &name));
+    let result = prepare_part(chapter, &part).and_then(|hash| place(&part, &hash, dir, &name));
     if !matches!(
         result,
         Ok((ImportStatus::Imported | ImportStatus::Renamed, _))

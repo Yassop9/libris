@@ -115,30 +115,41 @@ pub fn server_data_dir() -> Option<PathBuf> {
             .or_else(|| std::env::var_os("USERPROFILE"))
             .map(PathBuf::from)
     };
-    // The Gestionnaire Vivlio ran Suwayomi from this profile (library, followed mangas, download folder):
-    // keep using it, or the server starts over with an empty library and another download folder.
-    if let Some(legacy) = home().map(|h| h.join("Mangas/Suwayomi/data")) {
-        if legacy.join("server.conf").is_file() {
-            return Some(legacy);
-        }
-    }
-    if cfg!(target_os = "macos") {
-        Some(home()?.join("Library/Application Support/Tachidesk"))
+    let default = if cfg!(target_os = "macos") {
+        home()?.join("Library/Application Support/Tachidesk")
     } else if cfg!(windows) {
-        Some(
-            std::env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .or_else(|| home().map(|h| h.join("AppData/Local")))?
-                .join("Tachidesk"),
-        )
+        std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .or_else(|| home().map(|h| h.join("AppData/Local")))?
+            .join("Tachidesk")
     } else {
-        Some(
-            std::env::var_os("XDG_DATA_HOME")
-                .map(PathBuf::from)
-                .or_else(|| home().map(|h| h.join(".local/share")))?
-                .join("Tachidesk"),
-        )
-    }
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home().map(|h| h.join(".local/share")))?
+            .join("Tachidesk")
+    };
+    // The Gestionnaire Vivlio ran Suwayomi from `~/Mangas/Suwayomi/data`: whichever profile was used
+    // last is the user's library, so the server never restarts on a stale or empty one.
+    let legacy = home().map(|h| h.join("Mangas/Suwayomi/data"));
+    Some(most_recent_profile([Some(default.clone()), legacy]).unwrap_or(default))
+}
+
+/// The profile whose database changed last.
+fn most_recent_profile(candidates: [Option<PathBuf>; 2]) -> Option<PathBuf> {
+    candidates
+        .into_iter()
+        .flatten()
+        .filter_map(|dir| {
+            let changed = dir
+                .join("database.mv.db")
+                .metadata()
+                .ok()?
+                .modified()
+                .ok()?;
+            Some((changed, dir))
+        })
+        .max_by_key(|(changed, _)| *changed)
+        .map(|(_, dir)| dir)
 }
 
 /// Where the server of `data_dir` saves downloaded chapters (`server.downloadsPath`, or its default
@@ -312,6 +323,29 @@ pub fn koreader_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_profile_used_last_wins() {
+        let dir = crate::store::test_dir("suwa-profiles");
+        let (old, new) = (dir.join("old"), dir.join("new"));
+        for d in [&old, &new] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join("database.mv.db"), b"x").unwrap();
+        }
+        let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options()
+            .write(true)
+            .open(old.join("database.mv.db"))
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+        assert_eq!(
+            most_recent_profile([Some(old.clone()), Some(new.clone())]),
+            Some(new.clone())
+        );
+        assert_eq!(most_recent_profile([Some(dir.join("none")), None]), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn downloads_follow_suwayomi_config_before_the_libris_choice() {

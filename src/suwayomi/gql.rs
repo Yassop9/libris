@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const STATUS_QUERY: &str = "{ aboutServer { version } mangas(condition:{inLibrary:true}){ totalCount } extensions(condition:{isInstalled:true}){ totalCount nodes { name lang } } settings { extensionRepos } }";
+pub const LIBRARY_TITLES_QUERY: &str =
+    "{ mangas(condition:{inLibrary:true}){ nodes { id title } } }";
 pub const REPOS_QUERY: &str = "{ settings { extensionRepos } }";
 pub const SET_REPOS_MUTATION: &str = "mutation($r:[String!]!){ setSettings(input:{settings:{extensionRepos:$r}}){ settings { extensionRepos } } }";
 pub const FETCH_EXTENSIONS_MUTATION: &str =
@@ -34,6 +36,17 @@ fn strings(v: &Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// `(id, title)` of the mangas in Suwayomi's library: their id names the cached thumbnail.
+pub fn parse_titles(body: &str) -> Result<Vec<(i64, String)>, String> {
+    let d = data(body)?;
+    Ok(d["mangas"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| Some((n["id"].as_i64()?, n["title"].as_str()?.to_string())))
+        .collect())
 }
 
 /// The `extensionRepos` setting out of a `{ settings { extensionRepos } }` answer.
@@ -153,6 +166,15 @@ pub fn parse_downloaded(body: &str) -> Result<Vec<ApiChapter>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_titles_give_the_thumbnail_ids() {
+        let body = r#"{"data":{"mangas":{"nodes":[{"id":1005,"title":"One Piece"},{"id":"x","title":"Bad"}]}}}"#;
+        assert_eq!(
+            parse_titles(body).unwrap(),
+            [(1005, "One Piece".to_string())]
+        );
+    }
 
     #[test]
     fn parses_status_mangas_and_chapters() {

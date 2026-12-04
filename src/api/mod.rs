@@ -79,6 +79,10 @@ pub fn handle(mut request: Request) {
         library::cover_response(request);
         return;
     }
+    if request.method() == &Method::Get && suwayomi::is_cover(&path) {
+        suwayomi::cover_response(request);
+        return;
+    }
     if request.method() == &Method::Get && tachimanga::is_cover(&path) {
         tachimanga::cover_response(request);
         return;

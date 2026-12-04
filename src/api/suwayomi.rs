@@ -5,8 +5,8 @@ use crate::journal::{self, Detail, Status};
 use crate::platform;
 use crate::platform::Canonical;
 use crate::suwayomi::{
-    self, access, auto, import_chapters, new_chapters, scan_downloads, ChapterKey, DiskChapter,
-    ImportStatus, DEFAULT_BASE_URL,
+    self, access, auto, import_chapters_into, new_chapters, scan_downloads, ChapterKey,
+    DiskChapter, ImportStatus, DEFAULT_BASE_URL,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -64,6 +64,82 @@ pub(super) fn downloads_dir(config: &AppConfig) -> Option<PathBuf> {
         access::server_data_dir().as_deref(),
         config.suwayomi_downloads.as_deref(),
     )
+}
+
+/// Thumbnail files Suwayomi keeps for its library mangas, by folded title -> cover URL.
+fn suwayomi_thumbnails(
+    config: &AppConfig,
+    downloads: &std::path::Path,
+) -> std::collections::HashMap<String, String> {
+    let Ok(client) = super::data_dir().and_then(|d| suwayomi::Client::new(&base_url(config), &d))
+    else {
+        return Default::default();
+    };
+    let titles = client.library_titles().unwrap_or_default();
+    titles
+        .into_iter()
+        .filter(|(id, _)| thumbnail_file(downloads, *id).is_some())
+        .map(|(id, title)| {
+            (
+                crate::device::transfer::naming::key(&title),
+                format!("/api/suwayomi/cover?id={id}"),
+            )
+        })
+        .collect()
+}
+
+/// `<id>.<image>` in the `thumbnails` folder of the downloads or of Suwayomi's data.
+fn thumbnail_file(downloads: &std::path::Path, id: i64) -> Option<PathBuf> {
+    let dirs = [
+        Some(downloads.join("thumbnails")),
+        access::server_data_dir().map(|d| d.join("thumbnails")),
+    ];
+    dirs.into_iter().flatten().find_map(|dir| {
+        ["jpg", "jpeg", "png", "webp", "gif"]
+            .iter()
+            .map(|ext| dir.join(format!("{id}.{ext}")))
+            .find(|p| p.is_file())
+    })
+}
+
+pub(super) fn is_cover(path: &str) -> bool {
+    path == "/api/suwayomi/cover"
+}
+
+/// Serves a Suwayomi thumbnail; the id must be a plain number (no path from the caller).
+pub(super) fn cover_response(request: Request) {
+    use tiny_http::{Header, Response};
+    let file = request
+        .url()
+        .split_once("?id=")
+        .and_then(|(_, id)| id.parse::<i64>().ok())
+        .filter(|id| *id >= 0)
+        .and_then(|id| {
+            let config = AppConfig::load().ok()?;
+            thumbnail_file(&downloads_dir(&config)?, id)
+        });
+    let found = file.and_then(|p| Some((std::fs::read(&p).ok()?, p)));
+    let _ = match found {
+        Some((bytes, path)) => {
+            let mime = match path.extension().and_then(|e| e.to_str()) {
+                Some("png") => "image/png",
+                Some("webp") => "image/webp",
+                Some("gif") => "image/gif",
+                _ => "image/jpeg",
+            };
+            request.respond(
+                Response::from_data(bytes)
+                    .with_header(Header::from_bytes("Content-Type", mime).expect("MIME valide"))
+                    .with_header(
+                        Header::from_bytes("Cache-Control", "private, max-age=86400")
+                            .expect("en-tête valide"),
+                    ),
+            )
+        }
+        None => {
+            request.respond(Response::from_string("Couverture introuvable.").with_status_code(404))
+        }
+    };
 }
 
 fn server_conf() -> Result<PathBuf, String> {
@@ -282,9 +358,10 @@ fn chapters() -> super::ApiResult {
                 "name": c.chapter_name, "number": c.number, "new": new})
         })
         .collect();
-    // Covers of the series already in the library, so the page looks like the library.
+    // Covers: Suwayomi's own thumbnail, else the library's, so the page looks like the library.
     let wanted: std::collections::HashSet<String> =
         found.iter().map(|(c, _)| c.series.to_lowercase()).collect();
+    let suwayomi_covers = suwayomi_thumbnails(&config, &dir);
     let covers: serde_json::Map<String, serde_json::Value> = catalog
         .items
         .iter()
@@ -294,6 +371,10 @@ fn chapters() -> super::ApiResult {
         })
         .filter(|(name, _)| wanted.contains(name))
         .map(|(name, url)| (name, url.into()))
+        .chain(found.iter().filter_map(|(c, _)| {
+            let url = suwayomi_covers.get(&crate::device::transfer::naming::key(&c.series))?;
+            Some((c.series.to_lowercase(), url.clone().into()))
+        }))
         .collect();
     Ok(json!({"configured": true, "downloads": dir, "chapters": list, "covers": covers}))
 }
@@ -317,6 +398,7 @@ fn import(request: ImportRequest) -> super::ApiResult {
         return Err("Aucun chapitre sélectionné.".into());
     }
     Ok(json!(import_into(
+        &config,
         &downloads,
         root,
         &request.ids,
@@ -325,13 +407,63 @@ fn import(request: ImportRequest) -> super::ApiResult {
 }
 
 /// Imports and journals the outcome under `label`.
+/// Folder of each series: the one it already uses under `root`, else next to the other manga series
+/// (like `Bibliotheque/<Série>` for the old manager), else `root/<Série>`.
+fn destination(root: &std::path::Path, copies: &[(String, PathBuf)]) -> impl Fn(&str) -> PathBuf {
+    use crate::device::transfer::naming::{key, sanitize};
+    let mut known = std::collections::HashMap::new();
+    let mut parents: std::collections::HashMap<PathBuf, usize> = std::collections::HashMap::new();
+    for (series, relative) in copies {
+        let Some(folder) = relative.parent().filter(|p| !p.as_os_str().is_empty()) else {
+            continue;
+        };
+        known
+            .entry(key(series))
+            .or_insert_with(|| root.join(folder));
+        *parents
+            .entry(
+                folder
+                    .parent()
+                    .unwrap_or(std::path::Path::new(""))
+                    .to_path_buf(),
+            )
+            .or_default() += 1;
+    }
+    let base = parents
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+        .map_or_else(|| root.to_path_buf(), |(parent, _)| root.join(parent));
+    move |series: &str| {
+        known
+            .get(&key(series))
+            .cloned()
+            .unwrap_or_else(|| base.join(sanitize(series)))
+    }
+}
+
 fn import_into(
+    config: &AppConfig,
     downloads: &std::path::Path,
     root: &crate::library::LibraryRoot,
     ids: &[String],
     label: &str,
 ) -> crate::suwayomi::ImportReport {
-    let report = import_chapters(downloads, &root.path, ids);
+    let vivlio = discover_vivlio(config.vivlio_path.as_deref());
+    let catalog = super::library::locked_catalog(config, vivlio.as_deref());
+    let root_source = crate::library::catalog::source_id(&root.path);
+    let manga_copies: Vec<(String, PathBuf)> = catalog
+        .items
+        .iter()
+        .filter(|item| item.content_kind == "manga")
+        .flat_map(|item| {
+            let name = item.series.clone().unwrap_or_else(|| item.title.clone());
+            item.copies
+                .iter()
+                .filter(|copy| copy.source_id == root_source)
+                .map(move |copy| (name.clone(), copy.relative_path.clone()))
+        })
+        .collect();
+    let report = import_chapters_into(downloads, ids, &destination(&root.path, &manga_copies));
     let failed = report
         .entries
         .iter()
@@ -412,7 +544,13 @@ pub fn auto_import_tick() -> Result<(), String> {
     if ids.is_empty() {
         return Ok(());
     }
-    import_into(&downloads, root, &ids, "Import automatique Suwayomi");
+    import_into(
+        &config,
+        &downloads,
+        root,
+        &ids,
+        "Import automatique Suwayomi",
+    );
     // Failures are journaled once and not retried every minute; a manual import stays possible.
     auto::update(&dir, |state| state.done.extend(ids))?;
     Ok(())
@@ -432,6 +570,34 @@ mod tests {
             is_folder: false,
             path: PathBuf::new(),
         }
+    }
+
+    #[test]
+    fn chapters_go_to_the_series_folder_or_beside_the_other_series() {
+        let root = std::path::Path::new("/m");
+        let copies = [
+            (
+                "One Piece".to_string(),
+                PathBuf::from("Bibliotheque/One Piece/One Piece - Chapitre 1200.cbz"),
+            ),
+            (
+                "Détective Conan".to_string(),
+                PathBuf::from("Bibliotheque/Detective Conan/T001.cbz"),
+            ),
+            (
+                "Gamaran".to_string(),
+                PathBuf::from("Bibliotheque/Gamaran/T001.cbz"),
+            ),
+            ("Seul".to_string(), PathBuf::from("Autre/Seul/T001.cbz")),
+        ];
+        let dest = destination(root, &copies);
+        assert_eq!(dest("one piece"), root.join("Bibliotheque/One Piece"));
+        assert_eq!(
+            dest("Détective Conan"),
+            root.join("Bibliotheque/Detective Conan")
+        );
+        assert_eq!(dest("Blue Lock"), root.join("Bibliotheque/Blue Lock"));
+        assert_eq!(destination(root, &[])("Blue Lock"), root.join("Blue Lock"));
     }
 
     #[test]
