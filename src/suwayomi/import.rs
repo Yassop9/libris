@@ -37,17 +37,25 @@ pub struct ImportReport {
 pub struct ChapterKey {
     pub series: String,
     pub number: String,
+    /// A volume (`Série - T001`) rather than a chapter: volume 1 is not chapter 1.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub volume: bool,
 }
 
 impl ChapterKey {
     pub fn new(series: &str, number: &str) -> Option<Self> {
+        Self::with_kind(series, number, false)
+    }
+
+    pub fn with_kind(series: &str, number: &str, volume: bool) -> Option<Self> {
         Some(Self {
             series: sanitize(series),
             number: normalize_number(number)?,
+            volume,
         })
     }
 
-    /// Parses `Série - Chapitre 012.cbz` (also with a ` (2)` suffix), as found on the reader.
+    /// Parses `Série - Chapitre 012.cbz` or `Série - T012.cbz` (also with a ` (2)` suffix).
     pub fn from_file_name(name: &str) -> Option<Self> {
         let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
         let stem = match stem.rsplit_once(" (") {
@@ -59,18 +67,22 @@ impl ChapterKey {
             }
             _ => stem,
         };
-        let (series, number) = stem.rsplit_once(" - Chapitre ")?;
-        Self::new(series, number)
+        if let Some((series, number)) = stem.rsplit_once(" - Chapitre ") {
+            return Self::new(series, number);
+        }
+        let (series, number) = stem.rsplit_once(" - T")?;
+        Self::with_kind(series, number, true)
     }
 
-    fn folded(&self) -> (String, &str) {
-        (self.series.to_lowercase(), &self.number)
+    fn folded(&self) -> (String, &str, bool) {
+        (self.series.to_lowercase(), &self.number, self.volume)
     }
 }
 
 /// Imported chapters the reader does not have yet, in order, without duplicates.
 pub fn new_chapters(imported: &[ChapterKey], already_on_device: &[ChapterKey]) -> Vec<ChapterKey> {
-    let mut seen: Vec<(String, &str)> = already_on_device.iter().map(ChapterKey::folded).collect();
+    let mut seen: Vec<(String, &str, bool)> =
+        already_on_device.iter().map(ChapterKey::folded).collect();
     let mut out = Vec::new();
     for key in imported {
         if !seen.contains(&key.folded()) {
@@ -148,10 +160,7 @@ fn import_one(chapter: &DiskChapter, dir: &Path) -> ImportEntry {
                 ),
                 _ => format!("Importé : {} / {name}", chapter.series),
             };
-            let key = chapter
-                .number
-                .as_deref()
-                .and_then(|n| ChapterKey::new(&chapter.series, n));
+            let key = chapter.key();
             ImportEntry {
                 id: chapter.id.clone(),
                 status,
@@ -173,6 +182,7 @@ fn copy_verified(chapter: &DiskChapter, dir: &Path) -> Result<(ImportStatus, Pat
         &chapter.series,
         chapter.number.as_deref(),
         &chapter.chapter_name,
+        chapter.volume,
     );
     let part = dir.join(format!("{name}.part"));
     let result = prepare_part(chapter, &part).and_then(|hash| place(&part, &hash, dir, &name));

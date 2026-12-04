@@ -92,9 +92,32 @@ fn number_tokens(s: &str) -> Vec<String> {
     out
 }
 
-/// `Série - Chapitre 012.cbz`; without a reliable number, the sanitized original name.
-pub fn chapter_file_name(series: &str, number: Option<&str>, original: &str) -> String {
+/// Number of a volume named like `Volume 1`, `Vol. 12`, `Tome 3` or `T03` (as Suwayomi names them).
+pub fn volume_number(name: &str) -> Option<String> {
+    let lower = name.trim().to_lowercase();
+    // "Vol.3 Chapter 25" is a chapter of volume 3, not the volume.
+    if ["chap", "ch.", "ch ", "episode"]
+        .iter()
+        .any(|k| lower.contains(k))
+    {
+        return None;
+    }
+    let rest = ["volume", "vol.", "vol", "tome", "t"]
+        .iter()
+        .find_map(|p| lower.strip_prefix(p))?;
+    leading_number(rest.trim_start_matches(['.', ' '])).and_then(|n| normalize_number(&n))
+}
+
+/// `Série - Chapitre 012.cbz` or, for a volume, `Série - T012.cbz` (the old manager's names);
+/// without a reliable number, the sanitized original name.
+pub fn chapter_file_name(
+    series: &str,
+    number: Option<&str>,
+    original: &str,
+    volume: bool,
+) -> String {
     match number.and_then(normalize_number) {
+        Some(n) if volume => format!("{} - T{n}.cbz", sanitize(series)),
         Some(n) => format!("{} - Chapitre {n}.cbz", sanitize(series)),
         None => format!("{}.cbz", sanitize(original.trim_end_matches(".cbz"))),
     }
@@ -144,14 +167,39 @@ mod tests {
     #[test]
     fn file_name_follows_old_convention() {
         assert_eq!(
-            chapter_file_name("Kingdom", Some("12"), "x"),
+            chapter_file_name("Kingdom", Some("12"), "x", false),
             "Kingdom - Chapitre 012.cbz"
         );
         assert_eq!(
-            chapter_file_name("Re: Zero?", Some("12.5"), "x"),
+            chapter_file_name("Re: Zero?", Some("12.5"), "x", false),
             "Re Zero - Chapitre 012.5.cbz"
         );
-        assert_eq!(chapter_file_name("A", None, "Bonus: 1.cbz"), "Bonus 1.cbz");
+        assert_eq!(
+            chapter_file_name("A", None, "Bonus: 1.cbz", false),
+            "Bonus 1.cbz"
+        );
+        assert_eq!(
+            chapter_file_name("Akane-banashi", Some("1"), "Volume 1", true),
+            "Akane-banashi - T001.cbz"
+        );
+        for (name, n) in [
+            ("Volume 1", Some("001")),
+            ("Vol. 12", Some("012")),
+            ("Tome 3", Some("003")),
+            ("T03", Some("003")),
+        ] {
+            assert_eq!(volume_number(name).as_deref(), n, "{name}");
+        }
+        for name in [
+            "Chapitre 12",
+            "Ch. 128",
+            "Toto 3",
+            "Volume",
+            "Vol.3 Chapter 25",
+            "Vol. 2 Ch. 9",
+        ] {
+            assert_eq!(volume_number(name), None, "{name}");
+        }
     }
 
     #[test]

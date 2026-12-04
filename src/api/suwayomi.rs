@@ -310,9 +310,7 @@ fn mark_new(chapters: &[DiskChapter], library: &[ChapterKey]) -> Vec<bool> {
         .iter()
         .map(|chapter| {
             chapter
-                .number
-                .as_deref()
-                .and_then(|n| ChapterKey::new(&chapter.series, n))
+                .key()
                 .is_none_or(|key| !new_chapters(&[key], library).is_empty())
         })
         .collect()
@@ -567,6 +565,7 @@ mod tests {
             series: series.into(),
             chapter_name: "c".into(),
             number: number.map(String::from),
+            volume: false,
             is_folder: false,
             path: PathBuf::new(),
         }
@@ -609,5 +608,11 @@ mod tests {
             chapter("Autre", None),
         ];
         assert_eq!(mark_new(&chapters, &library), [false, true, true]);
+        // Volume 1 is found as "Série - T001", and is not chapter 1.
+        let library = vec![ChapterKey::from_file_name("Akane-banashi - T001.cbz").unwrap()];
+        let mut volume = chapter("Akane-banashi", Some("001"));
+        volume.volume = true;
+        let chapter_one = chapter("Akane-banashi", Some("001"));
+        assert_eq!(mark_new(&[volume, chapter_one], &library), [false, true]);
     }
 }

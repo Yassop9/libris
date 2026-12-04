@@ -78,6 +78,7 @@ mod tests {
             series: "One Piece".into(),
             chapter_name: id.into(),
             number: None,
+            volume: false,
             is_folder: path.is_dir(),
             path: path.to_path_buf(),
         }

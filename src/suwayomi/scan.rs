@@ -2,7 +2,7 @@
 //! Layout (from the old manager): `<downloadsPath>/mangas/<Source>/<Manga>/<Chapter>[.cbz]`, a chapter being
 //! a CBZ when "download as CBZ" is on in Suwayomi, a folder of page images otherwise.
 
-use super::naming::{normalize_number, number_from_name};
+use super::naming::{normalize_number, number_from_name, volume_number};
 use serde::Serialize;
 use std::fs;
 use std::io::Read;
@@ -19,6 +19,8 @@ pub struct DiskChapter {
     pub chapter_name: String,
     /// Normalized ("012", "012.5"), when reliable.
     pub number: Option<String>,
+    /// A whole volume (`Volume 1`), not a chapter: compared with and named like `Série - T001`.
+    pub volume: bool,
     pub is_folder: bool,
     #[serde(skip)]
     pub path: PathBuf,
@@ -34,6 +36,13 @@ fn visible_children(dir: &Path) -> Vec<(String, PathBuf)> {
         .collect();
     out.sort();
     out
+}
+
+impl DiskChapter {
+    /// Series + number (+ volume or chapter), to compare with the library's files.
+    pub fn key(&self) -> Option<super::ChapterKey> {
+        super::ChapterKey::with_kind(&self.series, self.number.as_deref()?, self.volume)
+    }
 }
 
 pub fn scan_downloads(downloads_dir: &Path) -> Result<Vec<DiskChapter>, String> {
@@ -72,11 +81,14 @@ pub fn scan_downloads(downloads_dir: &Path) -> Result<Vec<DiskChapter>, String> 
                 } else {
                     ComicInfo::default()
                 };
-                let number = info
-                    .number
-                    .as_deref()
-                    .and_then(normalize_number)
-                    .or_else(|| number_from_name(&chapter_name));
+                // Suwayomi also sets <Number> on volumes: "Volume 7" stays a volume.
+                let volume = volume_number(&chapter_name);
+                let number = volume.clone().or_else(|| {
+                    info.number
+                        .as_deref()
+                        .and_then(normalize_number)
+                        .or_else(|| number_from_name(&chapter_name))
+                });
                 out.push(DiskChapter {
                     id: format!("{source}/{manga}/{file}"),
                     series: info
@@ -86,6 +98,7 @@ pub fn scan_downloads(downloads_dir: &Path) -> Result<Vec<DiskChapter>, String> 
                     source: source.clone(),
                     chapter_name,
                     number,
+                    volume: volume.is_some(),
                     is_folder,
                     path,
                 });

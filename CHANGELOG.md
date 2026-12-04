@@ -18,6 +18,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ### Corrigé
 
+- Suwayomi : les tomes téléchargés (« Volume 1 ») sont reconnus comme des tomes. Ils étaient comparés à des chapitres et proposés à l’import alors que `Série - T001` était déjà dans la bibliothèque ; importés, ils s’appellent `Série - T001.cbz`, comme dans le Gestionnaire. « Vol.3 Chapter 25 » reste un chapitre.
 - Paramètres : « Ajouter un dossier » bloquait Libris (verrou des réglages pris deux fois). Le dossier n’était pas ajouté et Libris refusait ensuite de quitter (« Une opération est en cours »).
 - Espace disque : un disque atteint par un lien depuis un dossier de la bibliothèque (par exemple `~/Mangas/Bibliotheque` vers un SSD) apparaît avec son nom et sa place libre.
 - Suwayomi : Libris lit le dossier de téléchargements dans la configuration de Suwayomi au lieu d’un dossier choisi à part, et démarre Suwayomi sur le profil utilisé en dernier (celui du Gestionnaire, `~/Mangas/Suwayomi/data`, ou le profil standard) au lieu d’en créer un vide. Un chapitre téléchargé pouvait atterrir dans un autre dossier que celui surveillé par Libris, et rester introuvable.
