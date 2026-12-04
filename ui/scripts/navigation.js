@@ -143,6 +143,14 @@ export function initializeNavigation() {
     }
   });
 
+  // The pages drawn from the catalog saved last time catch up with the rebuilt one,
+  // unless the user is typing or in a dialog: the next page they open gets it anyway.
+  document.addEventListener("libris:catalog-updated", () => {
+    const page = currentPage || "dashboard";
+    const busy = document.querySelector("dialog[open]") || content.querySelector("input:focus, textarea:focus, select:focus");
+    if (["dashboard", "library"].includes(page) && !busy) navigate(page, currentParam, currentSub);
+  });
+
   window.addEventListener("hashchange", route);
   route();
   loadCatalog().catch(() => {});

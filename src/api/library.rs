@@ -17,6 +17,7 @@ pub(super) fn route(
     Some(match (method, path) {
         (Method::Get, "/api/library/roots") => list_roots(),
         (Method::Get, "/api/library/catalog") => catalog(),
+        (Method::Get, "/api/library/catalog/last") => last_catalog(),
         (Method::Get, "/api/library/catalog/progress") => {
             Ok(match crate::library::catalog::progress() {
                 Some((source, done, total)) => {
@@ -94,7 +95,24 @@ fn catalog() -> Result<serde_json::Value, String> {
                 "issues": [{"relative_path": "", "message": "La liseuse ne répond pas : éjecte-la ou débranche-la puis rebranche-la."}]}));
         }
     }
+    // Only a copy shown at the next launch: failing to save it must not fail the request.
+    if let (Some(path), Ok(bytes)) = (last_catalog_path(), serde_json::to_vec(&catalog)) {
+        let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
+        let _ = crate::store::write_atomic(&path, &bytes);
+    }
     Ok(catalog)
+}
+
+fn last_catalog_path() -> Option<PathBuf> {
+    let config = crate::config::config_path().ok()?;
+    Some(config.parent()?.join("cache/catalog-last.json"))
+}
+
+/// The catalog as last built, so the pages show at once while the real one is rebuilt.
+fn last_catalog() -> Result<serde_json::Value, String> {
+    let path = last_catalog_path().ok_or("Dossier de configuration introuvable.")?;
+    let bytes = std::fs::read(&path).map_err(|_| "Aucun catalogue enregistré.".to_owned())?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("Catalogue enregistré illisible : {e}"))
 }
 
 pub(super) fn locked_catalog(

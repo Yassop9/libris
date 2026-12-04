@@ -41,17 +41,37 @@ export function escapeHtml(value) {
 }
 
 let catalogRequest = null;
+let launched = false;
 
-/** Shared catalog request: pages reuse it until the user asks for a refresh. */
+function showCatalogCount(catalog) {
+  const count = document.querySelector('[data-page="library"] .nav-count');
+  if (count) count.textContent = (catalog.items || []).length.toLocaleString("fr-FR");
+  return catalog;
+}
+
+/**
+ * Shared catalog request: pages reuse it until the user asks for a refresh.
+ * At launch the catalog saved last time answers at once; when the rebuilt one differs,
+ * "libris:catalog-updated" tells the open page to draw itself again.
+ */
 export function loadCatalog({ force = false } = {}) {
   if (force || !catalogRequest) {
-    catalogRequest = apiGet("/api/library/catalog").then((catalog) => {
-      const count = document.querySelector('[data-page="library"] .nav-count');
-      if (count) count.textContent = (catalog.items || []).length.toLocaleString("fr-FR");
-      return catalog;
-    });
-    catalogRequest.catch(() => (catalogRequest = null));
-    followCatalogBuild(catalogRequest);
+    const fresh = apiGet("/api/library/catalog").then(showCatalogCount);
+    let shown = fresh;
+    if (!launched && !force) {
+      const last = apiGet("/api/library/catalog/last");
+      shown = last.then(showCatalogCount, () => fresh);
+      fresh.then((catalog) => {
+        if (catalogRequest === shown) catalogRequest = fresh;
+        last.then((old) => {
+          if (JSON.stringify(old) !== JSON.stringify(catalog)) document.dispatchEvent(new Event("libris:catalog-updated"));
+        }, () => {});
+      }, () => {});
+    }
+    launched = true;
+    catalogRequest = shown;
+    fresh.catch(() => { if (catalogRequest === shown || catalogRequest === fresh) catalogRequest = null; });
+    followCatalogBuild(fresh);
   }
   return catalogRequest;
 }
