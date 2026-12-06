@@ -85,8 +85,7 @@ pub fn run<F: Fetcher>(
     std::fs::create_dir_all(cache)
         .map_err(|e| LnError::Io(format!("Cache de reprise inaccessible : {e}")))?;
     let total = last - first + 1;
-    let (mut texts, mut done_idx, mut failed, mut reused, mut failures) =
-        (Vec::new(), Vec::new(), Vec::new(), 0, 0);
+    let (mut texts, mut failed, mut reused, mut failures) = (Vec::new(), Vec::new(), 0, 0);
     for i in first..=last {
         let ch = &novel.chapters[i - 1];
         let file = cached_file(cache, &ch.path);
@@ -98,7 +97,6 @@ pub fn run<F: Fetcher>(
         };
         if let Ok(body) = std::fs::read_to_string(&file) {
             texts.push((ch.name.clone(), body));
-            done_idx.push(i);
             reused += 1;
             progress(step(true));
             continue;
@@ -116,7 +114,6 @@ pub fn run<F: Fetcher>(
                         .and_then(|_| std::fs::rename(&part, &file))
                         .map_err(|e| LnError::Io(format!("Cache de reprise : {e}")))?;
                     texts.push((ch.name.clone(), body));
-                    done_idx.push(i);
                 } else {
                     failed.push(format!("{} (contenu vide ou réservé)", ch.name));
                 }
@@ -154,7 +151,9 @@ pub fn run<F: Fetcher>(
                 .join("; ")
         )));
     }
-    let label = chapters_label(&done_idx);
+    // Named after the requested range, not what succeeded: downloading it again to fill the
+    // missing chapters replaces this file instead of adding another one.
+    let label = chapters_label(&(first..=last).collect::<Vec<_>>());
     let source_url = if novel.path.starts_with("http") {
         novel.path.clone()
     } else {
@@ -353,7 +352,7 @@ mod tests {
             .file_name()
             .unwrap()
             .to_string_lossy()
-            .contains("Chapitres 1, 3"));
+            .contains("Chapitres 1 à 3"));
         let _ = std::fs::remove_dir_all(&out);
     }
 

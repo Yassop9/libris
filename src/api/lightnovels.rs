@@ -1,6 +1,8 @@
 //! Light novel downloader: sources, search, novel details, EPUB download into a library root.
 use crate::config::AppConfig;
+use crate::jobs::{self, FileState};
 use crate::journal::{self, Detail, Status};
+use crate::lightnovel::naming::chapters_label;
 use crate::lightnovel::LightNovels;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -168,19 +170,59 @@ fn download(ln: &LightNovels, body: &DownloadBody) -> super::ApiResult {
             "{MAX_CHAPTERS} chapitres au maximum par EPUB : réduis la plage."
         ));
     }
+    // Also a job, so the download shows (and can be cancelled) with the other running work.
+    let job = jobs::start(
+        "light novel",
+        &novel.title,
+        vec![(chapters_label(&(first..=last).collect::<Vec<_>>()), 0)],
+    );
+    job.update(0, |f| f.state = FileState::Running);
     let outcome = ln.download(
         &novel,
         first,
         last,
         &crate::library::import::books_dir(&root.path),
-        &AtomicBool::new(false),
+        job.cancel_flag(),
         &mut |p| {
             set_progress(Some(
                 json!({"done": p.done, "total": p.total, "current": p.current, "reused": p.reused}),
             ));
+            job.update(0, |f| {
+                f.message = format!("{}/{} · {}", p.done, p.total, p.current);
+            });
         },
     );
     set_progress(None);
+    job.update(0, |f| match &outcome {
+        Ok(done) => {
+            f.state = FileState::Done;
+            f.destination = done.files.first().map(|p| p.display().to_string());
+            f.message = if done.failed.is_empty() {
+                format!("{} chapitres", done.exported)
+            } else {
+                format!(
+                    "{} chapitres, {} manquants",
+                    done.exported,
+                    done.failed.len()
+                )
+            };
+        }
+        Err(e) => {
+            f.state = if job.cancelled() {
+                FileState::Cancelled
+            } else {
+                FileState::Error
+            };
+            f.message = e.to_string();
+        }
+    });
+    job.finish(
+        outcome
+            .as_ref()
+            .err()
+            .filter(|_| !job.cancelled())
+            .map(|e| e.to_string()),
+    );
     let data = super::data_dir()?;
     match outcome {
         Ok(done) => {

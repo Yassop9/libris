@@ -124,6 +124,11 @@ impl Job {
         self.cancel.load(Ordering::Relaxed)
     }
 
+    /// The flag "Annuler" sets, for work that polls an `AtomicBool` itself.
+    pub fn cancel_flag(&self) -> &AtomicBool {
+        &self.cancel
+    }
+
     pub fn update(&self, index: usize, change: impl FnOnce(&mut FileProgress)) {
         if let Some(file) = lock(&self.inner).files.get_mut(index) {
             change(file);

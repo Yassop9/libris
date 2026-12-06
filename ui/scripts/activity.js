@@ -1,4 +1,5 @@
 import { apiGet, escapeHtml, formatRelative } from "./api.js";
+import { mountRecentJobs } from "./jobs.js";
 
 const BADGE = { "réussi": "badge-success", partiel: "badge-warning", "échec": "badge-danger" };
 
@@ -13,9 +14,19 @@ function entryRow(entry) {
   return `<details class="journal-entry"><summary class="journal-head">${head}</summary><ul class="journal-details">${rows}</ul></details>`;
 }
 
+/** Running and recent jobs (sends, light novel downloads…), live, above the journal. */
+async function showJobs() {
+  const section = document.querySelector("#activity-jobs");
+  const { jobs = [] } = await apiGet("/api/jobs").catch(() => ({}));
+  if (!section || !jobs.length) return;
+  section.hidden = false;
+  mountRecentJobs(section.querySelector(".job-list"));
+}
+
 export async function initializeActivity() {
   const root = document.querySelector("#activity-journal");
   if (!root) return;
+  showJobs();
   try {
     const { entries = [] } = await apiGet("/api/journal?limit=200");
     root.innerHTML = entries.length

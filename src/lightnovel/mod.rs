@@ -10,7 +10,7 @@ mod engine;
 mod epub;
 mod html;
 mod isolation;
-mod naming;
+pub(crate) mod naming;
 mod plugins;
 mod sandbox;
 mod sanitize;
