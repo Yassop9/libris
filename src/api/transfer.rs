@@ -3,6 +3,7 @@
 use crate::config::AppConfig;
 use crate::device::aside;
 use crate::device::detect::discover as discover_vivlio;
+use crate::device::transfer::sent::{registry, remember, Registry};
 use crate::device::transfer::{
     self, fsops, replace, ConflictPolicy, FileStatus, ItemKind, Observer, RemoveOutcome,
     TransferItem,
@@ -11,7 +12,7 @@ use crate::epub::Options;
 use crate::jobs::{self, FileState, Job};
 use crate::journal::{self, Detail, Status};
 use crate::library::catalog::{BookCopy, CatalogItem, LibraryCatalog, SourceKind};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -240,34 +241,6 @@ pub(super) fn optimized(source: &Path, cache_dir: &Path, opts: &Options) -> (Pat
     }
 }
 
-/// Optimised copies sent to the reader: they differ from the Mac original, so this remembers
-/// which original (content id) each one came from, and the hash that was written.
-#[derive(Serialize, Deserialize, Clone)]
-struct SentOptimized {
-    original_content_id: String,
-    sha256: String,
-}
-
-type Registry = std::collections::BTreeMap<String, SentOptimized>;
-
-fn registry_file(data: &Path) -> PathBuf {
-    data.join("optimized-sent.json")
-}
-
-fn registry(data: &Path) -> Registry {
-    crate::store::read_json(&registry_file(data)).unwrap_or_default()
-}
-
-fn remember(data: &Path, device_rel: &str, original: &str, sha256: String) {
-    let entry = SentOptimized {
-        original_content_id: original.into(),
-        sha256,
-    };
-    let _ = crate::store::update_json(&registry_file(data), |r: &mut Registry| {
-        r.insert(device_rel.to_string(), entry);
-    });
-}
-
 /// The Mac copy that proves `reader_copy` is safe elsewhere: same content, or the original of
 /// an optimised copy that still matches what was sent.
 fn mac_equivalent<'a>(
@@ -284,7 +257,7 @@ fn mac_equivalent<'a>(
     mac(&reader_copy.content_id).or_else(|| {
         let key =
             crate::platform::slash_path(&Path::new("Livres").join(&reader_copy.relative_path));
-        let sent = reg.get(&key)?;
+        let sent = crate::device::transfer::sent::lookup(reg, &key)?;
         let now = fsops::sha256(&device.join(&key)).ok()?;
         (now == sent.sha256)
             .then(|| mac(&sent.original_content_id))
@@ -922,6 +895,7 @@ mod tests {
             volume_number: volume,
             progress: None,
             isbn: None,
+            original_content_id: None,
         }
     }
 

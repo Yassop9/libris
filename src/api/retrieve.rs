@@ -49,7 +49,7 @@ fn books() -> super::ApiResult {
         .collect();
     let reader_ids: std::collections::HashMap<&std::path::Path, &str> = copies()
         .filter(|c| c.source_kind == SourceKind::Vivlio)
-        .map(|c| (c.relative_path.as_path(), c.content_id.as_str()))
+        .map(|c| (c.relative_path.as_path(), c.same_content()))
         .collect();
     let scan = scan_directory(&livres).map_err(|e| e.to_string())?;
     let books: Vec<_> = scan

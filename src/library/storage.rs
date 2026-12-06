@@ -177,6 +177,7 @@ mod tests {
             volume_number: None,
             progress: None,
             isbn: None,
+            original_content_id: None,
         };
         let item = |title: &str, copies| CatalogItem {
             id: title.into(),

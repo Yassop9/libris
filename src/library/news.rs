@@ -133,7 +133,7 @@ pub fn compute(catalog: &LibraryCatalog) -> News {
                 // Same number on both sides: fine when a file is identical, else another version.
                 if reader_copies
                     .iter()
-                    .any(|c| contents.contains(c.content_id.as_str()))
+                    .any(|c| contents.contains(c.same_content()))
                 {
                     continue;
                 }
@@ -196,6 +196,7 @@ mod tests {
             volume_number: volume,
             progress: None,
             isbn: None,
+            original_content_id: None,
         }
     }
 

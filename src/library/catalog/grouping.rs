@@ -64,7 +64,7 @@ pub(super) fn group_books(books: Vec<CatalogEntry>) -> Vec<CatalogItem> {
                 titles
                     .entry(entry.copy_title_key)
                     .or_default()
-                    .insert(entry.copy.content_id.clone());
+                    .insert(entry.copy.same_content().to_owned());
                 let mut copy = entry.copy;
                 copy.progress = progress_by_content.get(&copy.content_id).cloned();
                 copies.push(copy);

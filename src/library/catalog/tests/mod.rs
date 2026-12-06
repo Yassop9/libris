@@ -1,5 +1,6 @@
 mod duplicates;
 mod grouping;
+mod optimized;
 mod progress;
 
 use super::{build, is_light_novel_path};

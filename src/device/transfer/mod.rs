@@ -3,6 +3,7 @@
 pub(crate) mod fsops;
 pub(crate) mod naming;
 pub(crate) mod replace;
+pub(crate) mod sent;
 #[cfg(test)]
 mod tests;
 

@@ -124,6 +124,7 @@ fn series_progress_ignores_volumes_without_known_state() {
         volume_number: None,
         progress,
         isbn: None,
+        original_content_id: None,
     };
     let state = |state, percent, last| ReadingProgress {
         state,

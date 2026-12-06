@@ -21,7 +21,7 @@ const coverUrl = (copy) => coverExtensions.has(extensionOf(copy.relative_path))
 export function volumesOf(item) {
   const byKey = new Map();
   for (const copy of item.copies) {
-    const key = copy.volume_number != null ? `n${copy.volume_number}` : `c${copy.content_id || copy.relative_path}`;
+    const key = copy.volume_number != null ? `n${copy.volume_number}` : `c${copy.original_content_id || copy.content_id || copy.relative_path}`;
     const volume = byKey.get(key) || { key, copies: [], number: copy.volume_number };
     volume.copies.push(copy);
     byKey.set(key, volume);
@@ -34,10 +34,12 @@ export function volumesOf(item) {
     const progress = volume.copies.map((copy) => copy.progress).find((value) => value && value.state !== "unknown")
       || volume.copies.find((copy) => copy.progress)?.progress;
     const local = volume.copies.find((copy) => copy.source_kind !== "vivlio" && coverUrl(copy));
+    // A light novel EPUB says which chapters it holds (« T001 - Chapitres 1 à 500 »): that is its name.
+    const chapters = volume.number != null && /^chapitres?\s/i.test(rest);
     return {
       ...volume,
-      label: volume.number != null ? `${chapter ? "Chapitre" : "Tome"} ${volume.number.toLocaleString("fr-FR")}` : stem,
-      subtitle: volume.number != null && rest !== stem ? rest : "",
+      label: chapters ? rest : volume.number != null ? `${chapter ? "Chapitre" : "Tome"} ${volume.number.toLocaleString("fr-FR")}` : stem,
+      subtitle: !chapters && volume.number != null && rest !== stem ? rest : "",
       file,
       progress,
       size: volume.copies[0].size_bytes,

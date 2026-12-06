@@ -167,6 +167,7 @@ pub(super) fn describe_entry(
             volume_number,
             progress: source_progress(source, file),
             isbn: metadata.isbn.clone(),
+            original_content_id: None,
         },
         lead: false,
     })

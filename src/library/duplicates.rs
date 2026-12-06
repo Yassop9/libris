@@ -465,6 +465,7 @@ mod tests {
             volume_number: volume,
             progress,
             isbn: isbn.map(str::to_owned),
+            original_content_id: None,
         }
     }
 

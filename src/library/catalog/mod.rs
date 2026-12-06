@@ -106,6 +106,45 @@ pub struct BookCopy {
     pub progress: Option<ReadingProgress>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub isbn: Option<String>,
+    /// For an optimised copy Libris sent to the reader: content id of its Mac original.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_content_id: Option<String>,
+}
+
+impl BookCopy {
+    /// Content this copy stands for: an optimised reader copy counts as its original.
+    pub fn same_content(&self) -> &str {
+        self.original_content_id
+            .as_deref()
+            .unwrap_or(&self.content_id)
+    }
+}
+
+/// Path of a reader copy as the reader knows it (`Livres/…`).
+fn reader_path(relative: &Path) -> String {
+    crate::platform::slash_path(&Path::new("Livres").join(relative))
+}
+
+/// An optimised copy sent to the reader is the same book as its Mac original: it joins the
+/// original's work and remembers which content it stands for. `originals` is keyed by reader path.
+fn link_optimized(books: &mut [CatalogEntry], originals: &HashMap<String, String>) {
+    let work_of: HashMap<String, String> = books
+        .iter()
+        .filter(|b| b.copy.source_kind != SourceKind::Vivlio)
+        .map(|b| (b.copy.content_id.clone(), b.group_key.clone()))
+        .collect();
+    for book in books
+        .iter_mut()
+        .filter(|b| b.copy.source_kind == SourceKind::Vivlio)
+    {
+        let Some(original) = originals.get(&reader_path(&book.copy.relative_path)) else {
+            continue;
+        };
+        if let Some(key) = work_of.get(original) {
+            book.group_key = key.clone();
+        }
+        book.copy.original_content_id = Some(original.clone());
+    }
 }
 
 /// Builds the public catalog from configured folders and an optional Vivlio mount.
@@ -131,8 +170,25 @@ pub fn build_with(
     vivlio: Option<&Path>,
     overrides: &super::overrides::Overrides,
 ) -> LibraryCatalog {
+    #[cfg(test)]
+    let data: Option<PathBuf> = None;
+    #[cfg(not(test))]
+    let data = crate::config::config_path()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+    build_in(config, vivlio, overrides, data.as_deref())
+}
+
+/// Same, with Libris's data folder (where the optimised sends are recorded) given explicitly.
+fn build_in(
+    config: &AppConfig,
+    vivlio: Option<&Path>,
+    overrides: &super::overrides::Overrides,
+    data: Option<&Path>,
+) -> LibraryCatalog {
     let mut books = Vec::new();
     let mut sources = Vec::new();
+    let device = vivlio;
     #[cfg(test)]
     let cache_path: Option<PathBuf> = None;
     #[cfg(not(test))]
@@ -272,6 +328,20 @@ pub fn build_with(
         |book| (&book.copy.source_id, &book.copy.relative_path),
         |book| &mut book.group_key,
     );
+    if let (Some(device), Some(data)) = (device, data) {
+        let reader: HashMap<String, String> = books
+            .iter()
+            .filter(|b| b.copy.source_kind == SourceKind::Vivlio)
+            .map(|b| {
+                (
+                    reader_path(&b.copy.relative_path),
+                    b.copy.content_id.clone(),
+                )
+            })
+            .collect();
+        let originals = crate::device::transfer::sent::originals(data, device, &reader);
+        link_optimized(&mut books, &originals);
+    }
     // A fusion shows the title of the copy the user chose as principal.
     let leads = overrides.lead_locators();
     for book in &mut books {
