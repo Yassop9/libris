@@ -172,7 +172,7 @@ fn download(ln: &LightNovels, body: &DownloadBody) -> super::ApiResult {
         &novel,
         first,
         last,
-        &root.path,
+        &crate::library::import::books_dir(&root.path),
         &AtomicBool::new(false),
         &mut |p| {
             set_progress(Some(

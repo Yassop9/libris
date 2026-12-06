@@ -14,6 +14,28 @@ use std::sync::Mutex;
 
 pub const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_STEM: usize = 180;
+const CATEGORIES: [&str; 2] = ["Romans", "Light Novels"];
+
+/// Folder that holds `Romans/` and `Light Novels/`: the root, or the visible sub-folder where the
+/// library already keeps them (e.g. `Livres/`), so new books join the existing layout.
+pub fn books_dir(root: &Path) -> PathBuf {
+    let holds = |dir: &Path| CATEGORIES.iter().any(|c| dir.join(c).is_dir());
+    if holds(root) {
+        return root.to_path_buf();
+    }
+    let mut dirs: Vec<PathBuf> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    dirs.into_iter()
+        .find(|d| holds(d))
+        .unwrap_or_else(|| root.to_path_buf())
+}
 const UNSORTED: &str = "À vérifier";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -132,6 +154,11 @@ fn stage_and_place(
     }
 
     let mut wanted = classify(&staged, stem, ext, name);
+    if CATEGORIES.iter().any(|c| wanted.starts_with(c)) {
+        if let Ok(base) = books_dir(root).strip_prefix(root) {
+            wanted = base.join(wanted);
+        }
+    }
     if naming.keep_name {
         wanted = wanted.with_file_name(name);
     }
@@ -371,6 +398,36 @@ mod tests {
             .file_name()
             .to_string_lossy()
             .starts_with(".libris-import")));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn books_join_the_folder_that_already_holds_them() {
+        let root = test_dir("import-books-dir");
+        fs::create_dir_all(root.join("Livres/Romans")).unwrap();
+        fs::create_dir_all(root.join(".cache/Romans")).unwrap(); // hidden folders never count
+        assert_eq!(books_dir(&root), root.join("Livres"));
+        let solo = epub(r#"<dc:title>Seul</dc:title><dc:creator>Une Autrice</dc:creator>"#);
+        assert_eq!(
+            put(&root, "solo.epub", &solo).unwrap().relative_path,
+            PathBuf::from("Livres/Romans/Une Autrice/Seul - Une Autrice.epub")
+        );
+        let ln = epub(
+            r#"<dc:title>Foo</dc:title><dc:creator>Bar</dc:creator><meta property="belongs-to-collection">Foo</meta><meta property="group-position">1</meta>"#,
+        );
+        assert_eq!(
+            put(&root, "[Yarashii] Foo.epub", &ln)
+                .unwrap()
+                .relative_path,
+            PathBuf::from("Livres/Light Novels/Foo/Foo - T001.epub")
+        );
+        // Comics and unsorted files keep their place at the root.
+        assert_eq!(
+            put(&root, "Berserk - T7.cbz", &zip(&[("1.jpg", "x")]))
+                .unwrap()
+                .relative_path,
+            PathBuf::from("Berserk/Berserk - T007.cbz")
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
