@@ -14,6 +14,12 @@ tiny_http = "0.12"
 unicode-normalization = "0.1.26"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
+# Lets the app answer a click on its icon while it is already running (see platform::macos_app).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
+
 # Hashing, zip and XML parsing are far too slow unoptimized; keep our crate debuggable.
 [profile.dev.package."*"]
 opt-level = 3

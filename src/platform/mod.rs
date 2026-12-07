@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+pub mod macos_app;
+
 use std::io;
 use std::path::PathBuf;
 use std::process::Command;

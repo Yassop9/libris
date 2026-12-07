@@ -44,7 +44,7 @@ fn libris_already_running() -> bool {
 }
 
 /// Opens the default browser on Libris (best effort).
-fn open_browser() {
+pub fn open_browser() {
     let url = format!("http://{}", crate::app::address());
     let mut command = if cfg!(target_os = "macos") {
         std::process::Command::new("open")
@@ -53,7 +53,10 @@ fn open_browser() {
     } else {
         std::process::Command::new("xdg-open")
     };
-    let _ = command.arg(url).spawn();
+    // Reaped on a thread so each reopen leaves no zombie behind.
+    if let Ok(mut child) = command.arg(url).spawn() {
+        std::thread::spawn(move || child.wait());
+    }
 }
 
 /// Binds the port. A copy started by "Redémarrer" waits for its predecessor to release it.
@@ -102,6 +105,16 @@ fn watch_suwayomi() {
             eprintln!("Import automatique Suwayomi : {error}");
         }
     });
+}
+
+/// True for the executable of a macOS app bundle (`….app/Contents/MacOS/…`).
+#[cfg(any(target_os = "macos", test))]
+pub fn in_app_bundle(exe: &Path) -> bool {
+    exe.parent()
+        .filter(|dir| dir.ends_with("Contents/MacOS"))
+        .and_then(|dir| dir.parent()?.parent())
+        .and_then(|bundle| bundle.extension())
+        .is_some_and(|ext| ext == "app")
 }
 
 pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -238,5 +251,22 @@ fn content_type(path: &Path) -> &'static str {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_app_bundle;
+    use std::path::Path;
+
+    #[test]
+    fn only_a_bundle_executable_detaches() {
+        assert!(in_app_bundle(Path::new(
+            "/Applications/Libris.app/Contents/MacOS/libris"
+        )));
+        assert!(!in_app_bundle(Path::new(
+            "/Users/me/Libris/target/release/libris"
+        )));
+        assert!(!in_app_bundle(Path::new("/opt/Contents/MacOS/libris")));
     }
 }

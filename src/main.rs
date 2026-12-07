@@ -49,6 +49,14 @@ fn main() {
             std::process::exit(1);
         }
     }
+    #[cfg(target_os = "macos")]
+    if std::env::current_exe().is_ok_and(|exe| server::in_app_bundle(&exe)) {
+        platform::macos_app::run(serve);
+    }
+    serve();
+}
+
+fn serve() {
     if let Err(error) = server::run() {
         server::report(&format!("Impossible de démarrer Libris : {error}"));
         if app::demo() {
