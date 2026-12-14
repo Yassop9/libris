@@ -76,6 +76,7 @@ export function mountSeriesTransfer(container, item, volumes) {
 
 function openDialog(item, volumes) {
   const hasEpub = volumes.some((volume) => volume.copies.some(isEpub));
+  const anyOnReader = volumes.some((volume) => onReader(volume).length > 0);
   const dialog = document.createElement("dialog");
   dialog.className = "dialog transfer-dialog";
   dialog.setAttribute("aria-labelledby", "transfer-title");
@@ -83,7 +84,7 @@ function openDialog(item, volumes) {
     const reader = onReader(volume).length > 0;
     const mac = Boolean(macCopy(volume));
     const state = [reader && "sur la liseuse", mac && "sur le Mac"].filter(Boolean).join(" · ");
-    return `<li class="transfer-row"><label><input type="checkbox" value="${index}" ${mac && !reader ? "checked" : ""} ${mac ? "" : "disabled"}>
+    return `<li class="transfer-row"><label><input type="checkbox" value="${index}" ${mac && !reader ? "checked" : ""}>
       <span>${escapeHtml(volume.label)}</span></label><small>${escapeHtml(state)}</small>
       ${reader && mac && sameFormat(volume) ? `<button class="text-link" type="button" data-replace="${index}">Remplacer sur la liseuse</button>` : ""}
       ${reader ? `<button class="text-link" type="button" data-remove="${index}">Retirer de la liseuse</button>` : ""}</li>`;
@@ -95,13 +96,15 @@ function openDialog(item, volumes) {
     ${hasEpub ? `<label class="transfer-field transfer-check"><input type="checkbox" name="optimize"> Optimiser les EPUB pour KOReader (<a class="text-link" href="#settings" data-page="settings">réglages</a>)</label>` : ""}
     <div class="dialog-actions"><button class="button" value="cancel">Fermer</button>
       ${hasEpub ? `<button class="button" type="button" data-prepare title="Prépare des copies optimisées (l’original ne change pas) : l’envoi suivant les utilise tout de suite.">Optimiser les EPUB cochés</button>` : ""}
+      ${anyOnReader ? `<button class="button button-danger" type="button" data-remove-checked>Retirer les cochés de la liseuse</button>` : ""}
       <button class="button button-primary" type="button" data-submit>Envoyer</button></div></form>`;
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener("close", () => dialog.remove());
+  const checked = () => [...dialog.querySelectorAll("input[type=checkbox][value]:checked")].map((box) => volumes[Number(box.value)]);
 
   dialog.querySelector("[data-submit]").addEventListener("click", (event) => {
-    const picked = [...dialog.querySelectorAll("input[type=checkbox][value]:checked")].map((box) => volumes[Number(box.value)]);
-    if (!picked.length) return toast("Choisis au moins un tome.", "error");
+    const picked = checked().filter(macCopy);
+    if (!picked.length) return toast("Coche au moins un tome présent sur le Mac.", "error");
     withBusy(event.currentTarget, "Envoi…", async () => {
       try {
         await send(item, picked, {
@@ -127,6 +130,11 @@ function openDialog(item, volumes) {
   dialog.querySelectorAll("[data-replace]").forEach((button) => button.addEventListener("click", async () => {
     if (await replaceOnReader(item, volumes[Number(button.dataset.replace)])) dialog.close();
   }));
+  dialog.querySelector("[data-remove-checked]")?.addEventListener("click", async () => {
+    const picked = checked().filter((volume) => onReader(volume).length > 0);
+    if (!picked.length) return toast("Coche au moins un tome présent sur la liseuse.", "error");
+    if (await removeFromReader(item, picked)) dialog.close();
+  });
   dialog.querySelectorAll("[data-remove]").forEach((button) => button.addEventListener("click", async () => {
     if (await removeFromReader(item, volumes[Number(button.dataset.remove)])) dialog.close();
   }));
@@ -135,17 +143,18 @@ function openDialog(item, volumes) {
   dialog.showModal();
 }
 
-/** Confirms, then removes every reader copy of `volume`; resolves to true when done. */
-export async function removeFromReader(item, volume) {
+/** Confirms once, then removes every reader copy of `volumes` (one volume or a list); resolves to true when done. */
+export async function removeFromReader(item, volumes) {
+  const list = [].concat(volumes);
   const ok = await confirmAction({
-    title: `Retirer ${volume.label} de la liseuse ?`,
+    title: list.length > 1 ? `Retirer ${list.length} tomes de la liseuse ?` : `Retirer ${list[0].label} de la liseuse ?`,
     message: "Le fichier n’est supprimé que s’il existe une copie identique sur le Mac. La progression de lecture (.sdr) n’est jamais touchée.",
     confirmLabel: "Retirer", danger: true,
   });
   if (!ok) return false;
   try {
     let deleted = 0, aside = 0, unconfirmed = [];
-    for (const copy of onReader(volume)) {
+    for (const copy of list.flatMap(onReader)) {
       const { outcome } = await apiPost("/api/device/remove", { item_id: item.id, relative_path: copy.relative_path });
       if (outcome === "Deleted") deleted += 1;
       else if (outcome === "NeedsConfirmation") unconfirmed.push(copy);

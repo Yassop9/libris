@@ -128,14 +128,23 @@ pub fn server_data_dir() -> Option<PathBuf> {
             .or_else(|| home().map(|h| h.join(".local/share")))?
             .join("Tachidesk")
     };
-    // The Gestionnaire Vivlio ran Suwayomi from `~/Mangas/Suwayomi/data`: whichever profile was used
-    // last is the user's library, so the server never restarts on a stale or empty one.
+    // The Gestionnaire Vivlio ran Suwayomi from `<its folder>/Suwayomi/data`: `~/Mangas` by default,
+    // often the same folder as a Libris library. Whichever profile was used last is the user's
+    // library, so the server never restarts on a stale or empty one and downloads are found.
     let legacy = home().map(|h| h.join("Mangas/Suwayomi/data"));
-    Some(most_recent_profile([Some(default.clone()), legacy]).unwrap_or(default))
+    let in_libraries = crate::config::AppConfig::load()
+        .map(|c| c.library_roots)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|root| Some(root.path.join("Suwayomi/data")));
+    let candidates = [Some(default.clone()), legacy]
+        .into_iter()
+        .chain(in_libraries);
+    Some(most_recent_profile(candidates).unwrap_or(default))
 }
 
 /// The profile whose database changed last.
-fn most_recent_profile(candidates: [Option<PathBuf>; 2]) -> Option<PathBuf> {
+fn most_recent_profile(candidates: impl IntoIterator<Item = Option<PathBuf>>) -> Option<PathBuf> {
     candidates
         .into_iter()
         .flatten()
