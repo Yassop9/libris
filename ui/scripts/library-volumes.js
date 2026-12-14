@@ -17,19 +17,26 @@ const coverExtensions = new Set(["epub", "cbz", "zip", "pdf"]);
 const coverUrl = (copy) => coverExtensions.has(extensionOf(copy.relative_path))
   ? `/api/library/cover?source_id=${encodeURIComponent(copy.source_id)}&path=${encodeURIComponent(copy.relative_path)}` : null;
 
-/** One volume per number (or per identical file when unnumbered), whatever the sources holding it. */
+const fileStem = (copy) => (String(copy.relative_path).split(/[\\/]/).at(-1) || "Livre").replace(/\.[^.]+$/, "");
+/** « Chapitre 12 », « Ch.12 »: numbered by chapter (« T001 - Chapitres 1 à 500 » is a volume). */
+export const isChapterFile = (copy) => /(?:^|[\s_-])(?:chapitre|chap\.?|ch\.?)\s*0*\d/i.test(fileStem(copy));
+
+/** One volume per number (or per identical file when unnumbered), whatever the sources holding it.
+ *  Tome 1 and Chapitre 1 share the number 1 but are different files: tomes come first. */
 export function volumesOf(item) {
   const byKey = new Map();
   for (const copy of item.copies) {
-    const key = copy.volume_number != null ? `n${copy.volume_number}` : `c${copy.original_content_id || copy.content_id || copy.relative_path}`;
-    const volume = byKey.get(key) || { key, copies: [], number: copy.volume_number };
+    const chapter = isChapterFile(copy);
+    const key = copy.volume_number != null ? `${chapter ? "ch" : "n"}${copy.volume_number}` : `c${copy.original_content_id || copy.content_id || copy.relative_path}`;
+    const volume = byKey.get(key) || { key, copies: [], number: copy.volume_number, chapter };
     volume.copies.push(copy);
     byKey.set(key, volume);
   }
-  return [...byKey.values()].map((volume) => {
+  const volumes = [...byKey.values()];
+  volumes.sort((a, b) => Number(a.chapter) - Number(b.chapter));
+  return volumes.map((volume) => {
     const file = String(volume.copies[0].relative_path).split(/[\\/]/).at(-1) || "Livre";
     const stem = file.replace(/\.[^.]+$/, "");
-    const chapter = /chap/i.test(stem);
     const rest = stem.replace(/^.*?(?:\bT|Tome|Vol\.?|Volume|Chapitre|Ch\.?)\s*0*\d+(?:[.,]\d+)?\s*(?:[-–:]\s*)?/i, "");
     const progress = volume.copies.map((copy) => copy.progress).find((value) => value && value.state !== "unknown")
       || volume.copies.find((copy) => copy.progress)?.progress;
@@ -38,7 +45,7 @@ export function volumesOf(item) {
     const chapters = volume.number != null && /^chapitres?\s/i.test(rest);
     return {
       ...volume,
-      label: chapters ? rest : volume.number != null ? `${chapter ? "Chapitre" : "Tome"} ${volume.number.toLocaleString("fr-FR")}` : stem,
+      label: chapters ? rest : volume.number != null ? `${volume.chapter ? "Chapitre" : "Tome"} ${volume.number.toLocaleString("fr-FR")}` : stem,
       subtitle: !chapters && volume.number != null && rest !== stem ? rest : "",
       file,
       progress,
