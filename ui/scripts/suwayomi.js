@@ -1,4 +1,4 @@
-import { apiGet, apiPost, coverMarkup, escapeHtml } from "./api.js";
+import { apiGet, apiPost, coverMarkup, escapeHtml, loadCatalog } from "./api.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
 const empty = (title, text = "") =>
@@ -293,6 +293,8 @@ export async function initializeSuwayomi() {
         failed.length ? `${done} importé(s), ${failed.length} en échec : ${failed[0].message}` : `${plural(done, "chapitre importé", "chapitres importés")} dans « ${rootSelect.selectedOptions[0]?.text} ».`,
         failed.length ? "error" : "success",
       );
+      // The imported chapters are new library files: the shared catalog must be rebuilt to show them.
+      if (done) loadCatalog({ force: true }).catch(() => {});
     } catch (error) {
       toast(error.message, "error");
     }
