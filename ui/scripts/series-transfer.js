@@ -1,5 +1,5 @@
 /** Send to / remove from the reader actions for a series and its volumes. */
-import { apiGet, apiPost, escapeHtml } from "./api.js";
+import { apiGet, apiPost, escapeHtml, loadCatalog } from "./api.js";
 import { trackJob } from "./jobs.js";
 import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
@@ -19,12 +19,36 @@ const refresh = () => {
 
 /** Starts the send as a background job and follows it in the live panel (cancellable). */
 export async function send(item, volumes, { policy = "ignore", optimize } = {}) {
-  const copies = volumes.map(macCopy).filter(Boolean).map(toRef);
+  const sent = volumes.map(macCopy).filter(Boolean);
+  const copies = sent.map(toRef);
   // `optimize` left out: the "optimiser à l'envoi" setting decides.
   const body = { item_id: item.id, copies, policy };
   if (optimize !== undefined) body.optimize_epub = optimize;
   const { job_id: jobId } = await apiPost("/api/device/send", body);
-  trackJob(jobId, refresh);
+  trackJob(jobId, (job) => showSent(item, sent, job));
+}
+
+const baseName = (path) => String(path).split(/[\\/]/).at(-1);
+
+/** Adds to `item` a reader copy for each file `job` put (or found) on `reader`, the vivlio source. */
+export function addSentCopies(item, sent, job, reader) {
+  for (const file of job.files) {
+    const copy = sent.find((candidate) => baseName(candidate.relative_path) === file.name);
+    if (!copy || !file.destination || !["done", "skipped"].includes(file.state)) continue;
+    const relativePath = file.destination.replace(/^Livres\//, "");
+    if (item.copies.some((other) => other.source_kind === "vivlio" && other.relative_path === relativePath)) continue;
+    item.copies.push({ ...copy, source_id: reader.source_id, source_name: reader.name, source_kind: "vivlio",
+      relative_path: relativePath, progress: undefined, original_content_id: undefined });
+  }
+}
+
+/** Marks what a finished send put on the reader at once (re-reading the reader takes a while);
+ *  the rebuilt catalog then replaces this guess when it is ready. */
+async function showSent(item, sent, job) {
+  const reader = (await loadCatalog().catch(() => null))?.sources?.find((source) => source.source_kind === "vivlio");
+  if (reader) addSentCopies(item, sent, job, reader);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  loadCatalog({ force: true }).then(() => document.dispatchEvent(new Event("libris:catalog-updated"))).catch(() => {});
 }
 
 /** Replaces the reader copy of `volume` by its Mac file (progress kept, old file set aside). */
