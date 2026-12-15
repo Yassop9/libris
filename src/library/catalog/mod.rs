@@ -15,7 +15,7 @@ use super::RootKind;
 use crate::config::AppConfig;
 use crate::device::progress::ReadingProgress;
 use crate::platform::Canonical;
-use cache::{load_catalog_cache, save_catalog_cache};
+use cache::{carry_over_unscanned, load_catalog_cache, save_catalog_cache};
 use entries::{describe_entry, CatalogEntry};
 use grouping::group_books;
 use serde::Serialize;
@@ -311,10 +311,16 @@ fn build_in(
         }
     }
     if let Some(cache_path) = cache_path.as_deref() {
-        let updated = books
+        let mut updated = books
             .iter()
             .map(|book| (book.cache_key.clone(), book.cache_record.clone()))
             .collect();
+        let scanned = sources
+            .iter()
+            .filter(|source| source.available)
+            .map(|source| source.source_id.clone())
+            .collect();
+        carry_over_unscanned(&mut updated, &cached_books, &scanned);
         save_catalog_cache(cache_path, &updated);
     }
     let books: Vec<CatalogEntry> = books
