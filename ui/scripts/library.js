@@ -3,7 +3,7 @@ import { renderIcons } from "./icons.js";
 import { onRouteParam, routeParam, routeSub } from "./navigation.js";
 import { mountSeriesNotes } from "./series-notes.js";
 import { mountSeriesTransfer } from "./series-transfer.js";
-import { mountSeriesTidy } from "./series-tidy.js";
+import { mountSeriesTidy, mountSplitPages } from "./series-tidy.js";
 import { mountLibraryDuplicates } from "./library-duplicates.js";
 import { mountLibraryIntegrity } from "./library-files.js";
 import { mountLibraryImport } from "./library-import.js";
@@ -152,6 +152,7 @@ export async function initializeLibrary() {
           detail.innerHTML = seriesHeader(selected, allVolumes);
           mountSeriesTransfer(detail.querySelector("[data-series-actions]"), selected, allVolumes);
           mountSeriesTidy(detail.querySelector("[data-series-actions]"), selected);
+          mountSplitPages(detail.querySelector("[data-series-actions]"), selected);
           detail.querySelector("[data-shelf]").addEventListener("click", shelfDialog(selected));
           mountSeriesNotes(notes, selected);
         }

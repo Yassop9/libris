@@ -199,8 +199,22 @@ fn copy_verified(chapter: &DiskChapter, dir: &Path) -> Result<(ImportStatus, Pat
     result.map_err(|e| e.to_string())
 }
 
-/// Writes the `.part` file (copy or built CBZ), checks it against the source, returns its SHA-256.
+/// Writes the `.part` file (copy or built CBZ, glued pages cut apart), checks it against the
+/// source, returns its SHA-256.
 fn prepare_part(chapter: &DiskChapter, part: &Path) -> io::Result<String> {
+    copy_part(chapter, part)?;
+    // A chapter that cannot be cut (unreadable image…) is still imported as it was.
+    let split = part.with_extension("split");
+    match crate::library::pages::split_stacked(part, &split) {
+        Ok(cut) if cut > 0 => fs::rename(&split, part)?,
+        _ => {
+            let _ = fs::remove_file(&split);
+        }
+    }
+    sha256(part)
+}
+
+fn copy_part(chapter: &DiskChapter, part: &Path) -> io::Result<String> {
     if chapter.is_folder {
         let pages = build_cbz(&chapter.path, part)?;
         let zip_pages = zip::ZipArchive::new(File::open(part)?)

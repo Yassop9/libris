@@ -22,6 +22,9 @@ pub(super) fn route(method: &Method, path: &str, request: &mut Request) -> Optio
             .and_then(|b| parse(&b))
             .and_then(create_folder),
         (Method::Post, "/api/shelves/tidy") => body(request).and_then(|b| parse(&b)).and_then(tidy),
+        (Method::Post, "/api/library/split-pages") => {
+            body(request).and_then(|b| parse(&b)).and_then(split_pages)
+        }
         _ => return None,
     })
 }
@@ -192,6 +195,81 @@ fn tidy(request: TidyRequest) -> ApiResult {
         )
     };
     Ok(json!({"preview": false, "moved": moved, "message": message, "items": rows}))
+}
+
+#[derive(Deserialize)]
+struct SplitRequest {
+    title: String,
+    items: Vec<Item>,
+}
+
+/// Cuts the pages glued into one tall image in a series' CBZ files on the Mac. Each fixed chapter
+/// replaces its file; the original goes to the trash, so nothing is lost.
+fn split_pages(request: SplitRequest) -> ApiResult {
+    if request.items.is_empty() || request.items.len() > MAX_ITEMS {
+        return Err(format!("Choisis entre 1 et {MAX_ITEMS} chapitres."));
+    }
+    let (config, vivlio) = setup()?;
+    let (mut chapters, mut images, mut details) = (0, 0, Vec::new());
+    let mut failed = 0;
+    for item in &request.items {
+        let book = match locate(
+            &config,
+            vivlio.as_deref(),
+            &item.source_id,
+            &item.relative_path,
+        ) {
+            Ok(book) if !book.vivlio => book,
+            _ => continue, // reader copies are never rewritten here
+        };
+        if !book
+            .path
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("cbz"))
+        {
+            continue;
+        }
+        let path = item.relative_path.to_string_lossy().into_owned();
+        let split = book.path.with_extension("cbz.split");
+        let result = crate::library::pages::split_stacked(&book.path, &split).and_then(|cut| {
+            if cut == 0 {
+                return Ok(0);
+            }
+            crate::platform::move_to_trash(&book.path).map_err(std::io::Error::other)?;
+            std::fs::rename(&split, &book.path)?;
+            Ok(cut)
+        });
+        match result {
+            Ok(0) => {}
+            Ok(cut) => {
+                chapters += 1;
+                images += cut;
+                details.push(Detail {
+                    path,
+                    outcome: "Split".into(),
+                    message: format!("{cut} image(s) recoupée(s), original à la corbeille"),
+                });
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&split);
+                failed += 1;
+                details.push(Detail {
+                    path,
+                    outcome: "Failed".into(),
+                    message: e.to_string(),
+                });
+            }
+        }
+    }
+    if !details.is_empty() {
+        let status = match (chapters, failed) {
+            (_, 0) => Status::Success,
+            (0, _) => Status::Failure,
+            _ => Status::Partial,
+        };
+        let _ = journal::append(&data_dir()?, "pages", &request.title, status, details);
+    }
+    Ok(json!({"chapters": chapters, "images": images, "failed": failed}))
 }
 
 #[cfg(test)]

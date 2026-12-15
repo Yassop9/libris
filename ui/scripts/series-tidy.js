@@ -1,6 +1,6 @@
 /** "Ranger dans ma bibliothèque": moves a series' files into a shelf folder, after a preview. */
-import { apiGet, apiPost, escapeHtml } from "./api.js";
-import { toast, withBusy } from "./ui-kit.js";
+import { apiGet, apiPost, escapeHtml, loadCatalog } from "./api.js";
+import { confirmAction, toast, withBusy } from "./ui-kit.js";
 
 const STATUS = { move: "Sera déplacé", already: "Déjà rangé", blocked: "Laissé en place", reader: "Reste sur la liseuse" };
 
@@ -67,5 +67,31 @@ export function mountSeriesTidy(container, item) {
       } catch (error) { $("[data-error]").textContent = error.message; }
     }));
     dialog.showModal();
+  });
+}
+
+/** "Recouper les pages collées": cuts the manga pages a source glued into one tall image (Mac files). */
+export function mountSplitPages(container, item) {
+  const refs = item.copies.filter((c) => c.source_kind !== "vivlio" && /\.cbz$/i.test(c.relative_path))
+    .map((c) => ({ source_id: c.source_id, relative_path: c.relative_path }));
+  if (!container || item.content_kind !== "manga" || !refs.length) return;
+  const button = document.createElement("button");
+  button.className = "button";
+  button.type = "button";
+  button.textContent = "Recouper les pages collées";
+  button.title = "Sépare les pages qu’une source a collées l’une sous l’autre dans une seule image.";
+  container.append(button);
+  button.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: `Recouper les pages de « ${item.title} » ?`,
+      message: "Les images faites de 2 ou 3 pages l’une sous l’autre sont coupées en vraies pages. Les doubles pages côte à côte ne sont pas touchées. Seuls les chapitres concernés changent sur le Mac, leurs originaux vont à la corbeille. Les copies déjà sur la liseuse ne changent pas : remplace-les ensuite.",
+      confirmLabel: "Recouper",
+    });
+    if (!ok) return;
+    try {
+      const { chapters, images, failed } = await withBusy(button, "Recoupe…", () => apiPost("/api/library/split-pages", { title: item.title, items: refs }));
+      toast(chapters ? `${images} image(s) recoupée(s) dans ${chapters} chapitre(s)${failed ? `, ${failed} en échec` : ""}.` : failed ? `${failed} chapitre(s) en échec.` : "Aucune page collée trouvée.", failed ? "error" : "success");
+      if (chapters) await loadCatalog({ force: true }).then(() => document.dispatchEvent(new Event("libris:catalog-updated"))).catch(() => {});
+    } catch (error) { toast(error.message, "error"); }
   });
 }

@@ -13,6 +13,7 @@ pub mod metadata;
 pub mod migrate;
 pub mod news;
 pub mod overrides;
+pub mod pages;
 pub mod reader;
 pub mod roots;
 pub mod scanner;

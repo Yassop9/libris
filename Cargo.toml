@@ -5,6 +5,8 @@ edition = "2021"
 
 [dependencies]
 fs2 = "0.4"
+# Cuts manga pages glued into one tall image (library::pages).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 quick-xml = "0.37"
 rusqlite = { version = "0.32", features = ["backup", "bundled"] }
 serde = { version = "1", features = ["derive"] }
